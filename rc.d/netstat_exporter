@@ -1,0 +1,14 @@
+#!/bin/ksh
+#
+# $OpenBSD netstat_exporter rc.d script
+
+daemon="/usr/local/sbin/netstat_exporter"
+daemon_flags="--listen 127.0.0.1:9108"
+daemon_user="_netstat_exporter"
+
+. /etc/rc.d/rc.subr
+
+rc_bg=YES
+rc_reload=NO
+
+rc_cmd $1
