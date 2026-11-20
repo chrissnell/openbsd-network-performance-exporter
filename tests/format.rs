@@ -1,5 +1,6 @@
 use openbsd_netstat_exporter::mbstat::{to_metrics as mbstat_to_metrics, Mbstat};
 use openbsd_netstat_exporter::metrics::{Metric, MetricKind, render};
+use openbsd_netstat_exporter::pool::{to_metrics as pool_to_metrics, KinfoPool, PoolInfo};
 
 #[test]
 fn renders_gauge_with_labels() {
@@ -55,4 +56,28 @@ fn mbstat_converts_to_metrics() {
     assert!(rendered.contains("netstat_mbuf_drops_total 5"));
     assert!(rendered.contains("netstat_mbuf_defrag_alloc_total 2"));
     assert!(rendered.contains("netstat_mbuf_pullup_alloc_total 1"));
+}
+
+#[test]
+fn pool_filter_and_metrics() {
+    let pools = vec![
+        PoolInfo {
+            name: "mcl4k".to_string(),
+            info: KinfoPool {
+                pr_size: 4096,
+                pr_nout: 357,
+                pr_hiwat: 816,
+                pr_nfail: 0,
+                ..Default::default()
+            },
+        },
+        PoolInfo {
+            name: "vnodepl".to_string(),
+            info: KinfoPool::default(),
+        },
+    ];
+    let metrics = pool_to_metrics(&pools);
+    let rendered = openbsd_netstat_exporter::metrics::render(&metrics);
+    assert!(rendered.contains(r#"netstat_mbuf_pool_in_use{pool="mcl4k",size="4096"} 357"#));
+    assert!(!rendered.contains("vnodepl"));
 }
