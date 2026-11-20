@@ -1,3 +1,4 @@
+use openbsd_netstat_exporter::mbstat::{to_metrics as mbstat_to_metrics, Mbstat};
 use openbsd_netstat_exporter::metrics::{Metric, MetricKind, render};
 
 #[test]
@@ -33,4 +34,25 @@ fn renders_counter_without_labels() {
     let out = render(&metrics);
     assert!(out.contains("# TYPE netstat_mbuf_drops_total counter"));
     assert!(out.contains("netstat_mbuf_drops_total 7"));
+}
+
+#[test]
+fn mbstat_converts_to_metrics() {
+    let fixture = Mbstat {
+        m_drops: 5,
+        m_wait: 0,
+        m_drain: 0,
+        m_mtypes: [0; 20],
+        m_defrag_alloc: 2,
+        m_prepend_alloc: 0,
+        m_pullup_alloc: 1,
+        m_pullup_copy: 0,
+        m_pulldown_alloc: 0,
+        m_pulldown_copy: 0,
+    };
+    let metrics = mbstat_to_metrics(&fixture);
+    let rendered = openbsd_netstat_exporter::metrics::render(&metrics);
+    assert!(rendered.contains("netstat_mbuf_drops_total 5"));
+    assert!(rendered.contains("netstat_mbuf_defrag_alloc_total 2"));
+    assert!(rendered.contains("netstat_mbuf_pullup_alloc_total 1"));
 }
