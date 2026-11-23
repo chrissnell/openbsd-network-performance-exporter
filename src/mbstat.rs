@@ -5,9 +5,8 @@ use std::io;
 
 const CTL_KERN: c_int = 1;
 const KERN_MBSTAT: c_int = 59;
-// MT_NTYPES from <sys/mbuf.h> on OpenBSD 8.0. If this drifts, metrics for
-// out-of-range types stay zero rather than being wrong.
-const MT_NTYPES: usize = 20;
+// MT_NTYPES from <sys/mbuf.h> on OpenBSD 8.0 (#define MT_NTYPES 8).
+const MT_NTYPES: usize = 8;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
