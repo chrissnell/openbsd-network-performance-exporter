@@ -43,7 +43,7 @@ fn mbstat_converts_to_metrics() {
         m_drops: 5,
         m_wait: 0,
         m_drain: 0,
-        m_mtypes: [0; 20],
+        m_mtypes: [0; 8],
         m_defrag_alloc: 2,
         m_prepend_alloc: 0,
         m_pullup_alloc: 1,
