@@ -1,4 +1,17 @@
+pub mod cpu;
+pub mod diag;
+pub mod iface;
+pub mod ifwatch;
+pub mod intr;
+pub mod kstat;
+pub mod logwatch;
 pub mod mbstat;
 pub mod metrics;
+pub mod netq;
+pub mod osutil;
+pub mod pf;
 pub mod pool;
+pub mod registry;
+pub mod stall;
 pub mod sysctl;
+pub mod system;
