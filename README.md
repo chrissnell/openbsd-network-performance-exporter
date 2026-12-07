@@ -2,7 +2,7 @@
 
 Prometheus exporter for OpenBSD network-stack diagnostics: per-queue transmit
 and receive statistics, NIC hardware counters, interrupts, per-core CPU,
-interfaces, network memory (`netstat -m`), pf counters that pf_exporter does
+interfaces, network memory (mbufs and pools), pf counters that pf_exporter does
 not provide, and syslog network events. It also includes a detector for
 persistent TX queue stalls that writes a local diagnostic bundle when one
 occurs.
@@ -120,17 +120,20 @@ duplicated.
 | `openbsd_net_iface_last_transition_timestamp_seconds` | gauge | time the routing message was received |
 | `openbsd_net_iface_watch_overflows_total` | counter | routing socket ENOBUFS (state is resynced) |
 
-### Network memory (`netstat -m`)
+### Network memory (mbufs and pools)
+
+Read from the `kern.mbstat` and `kern.pool` sysctls, the same kernel data
+`netstat -m` reports. The exporter does not run `netstat`.
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `openbsd_net_mbufs_in_use` | gauge | | sum of m_mtypes, excluding free (same as netstat) |
+| `openbsd_net_mbufs_in_use` | gauge | | sum of mbstat.m_mtypes, excluding free (the count `netstat -m` shows) |
 | `openbsd_net_mbuf_type_in_use` | gauge | type | mbstat.m_mtypes[MT_*] |
 | `openbsd_net_mbuf_drops_total` (denied), `openbsd_net_mbuf_wait_total` (delayed), `openbsd_net_mbuf_drain_total` | counter | | mbstat |
 | `openbsd_net_mbuf_{defrag,prepend,pullup,pulldown}_alloc_total`, `openbsd_net_mbuf_{pullup,pulldown}_copy_total` | counter | | mbstat |
 | `openbsd_net_mbuf_pool_in_use`, `_peak_items`, `_hardlimit`, `_pages`, `_memory_bytes`, `_items_per_page`, `_hiwat` (pages) | gauge | pool, size | kinfo_pool (mbufpl, mcl*) |
 | `openbsd_net_mbuf_pool_gets_total`, `_puts_total`, `_alloc_failures_total` | counter | pool[, size] | kinfo_pool |
-| `openbsd_net_mbuf_network_memory_bytes` | gauge | kind (current, peak, max) | same formula as netstat -m; max = kern.maxclusters × MCLBYTES |
+| `openbsd_net_mbuf_network_memory_bytes` | gauge | kind (current, peak, max) | computed as `netstat -m` does, from kinfo_pool; max = kern.maxclusters × MCLBYTES |
 
 ### pf
 
@@ -321,7 +324,7 @@ groups:
         expr: (openbsd_net_ifq_tx_qlen >= openbsd_net_ifq_tx_maxqlen) and on(interface,queue) rate(openbsd_net_ifq_tx_qdrops_total[1m]) > 0
         for: 30s
         labels: {severity: warning}
-      - alert: NetstatExporterCollectorDown
+      - alert: NetworkPerformanceExporterCollectorDown
         expr: openbsd_net_exporter_collector_up == 0
         for: 5m
         labels: {severity: warning}
