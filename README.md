@@ -58,13 +58,13 @@ on every interface; `<drv>-txq`/`-rxq`/`-stats` for drivers that have them).
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `netstat_ifq_tx_packets_total`, `_bytes_total`, `_qdrops_total`, `_errors_total` | counter | interface, queue | `<if>:0:txq:<q>` (ifq.c) |
+| `netstat_ifq_tx_packets_total`, `_bytes_total`, `_qdrops_total`, `_errors_total` | counter | interface, queue | `<if>:0:txq:<q>` (ifq.c). packets/bytes count at **enqueue** (accepted into the queue); rejected packets count as qdrops |
 | `netstat_ifq_tx_qlen`, `netstat_ifq_tx_maxqlen` | gauge (packets) | interface, queue | txq |
 | `netstat_ifq_tx_oactive` | gauge 0/1 | interface, queue | txq (BOOL) |
 | `netstat_ifq_tx_oactives_total` | counter (kernel COUNTER32) | interface, queue | txq |
 | `netstat_ifq_rx_{packets,bytes,fdrops,qdrops,errors,enqueues,dequeues}_total` | counter | interface, queue | `<if>:0:rxq:<q>` (ifiq) |
 | `netstat_ifq_rx_qlen` | gauge | interface, queue | rxq |
-| `netstat_nic_txq_{packets,bytes}_total` | counter | interface, queue, driver | `<if>:0:ix-txq:<q>` |
+| `netstat_nic_txq_{packets,bytes}_total` | counter | interface, queue, driver | `<if>:0:ix-txq:<q>`: NIC per-queue hardware registers QPTC/QBTC, accumulated by ix every 1s (packets actually transmitted) |
 | `netstat_nic_rxq_{packets,bytes,qdrops}_total` | counter | interface, queue, driver | `<if>:0:ix-rxq:<q>` |
 | `netstat_nic_hw_stat_total` | counter | interface, driver, stat, unit | `<if>:0:ix-stats:0` (every key) |
 | `netstat_nic_hw_value` | gauge | interface, driver, stat, unit | non-counter keys in `<drv>-stats` |

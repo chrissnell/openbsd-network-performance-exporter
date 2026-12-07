@@ -734,7 +734,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Packets the stack handed to the queue's start routine (ifq packets).",
+      "description": "Packets accepted INTO the software queue (ifq_enqueue success; counted at enqueue time, before the driver sees them). Rejected packets count as qdrops instead.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -794,7 +794,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Packets the driver placed on its TX ring (<drv>-txq kstat). If this goes flat while software TX also stops, the ring is not being serviced.",
+      "description": "Packets the NIC reports transmitted from this queue: ix reads the per-queue hardware register QPTC (accumulated by a 1s driver timeout). This is the 'actually left the box' counter.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -854,7 +854,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "sw = bytes/s accepted into the ifq software queue (enqueue side). drv = bytes/s the NIC hardware reports transmitted from that queue (QBTC register). Healthy: the two track each other. sw > drv sustained: packets are piling up or being lost between queue and wire. Both flat with drops rising: the queue is wedged (nothing is dequeued, so nothing new is accepted).",
       "gridPos": {
         "h": 8,
         "w": 12,

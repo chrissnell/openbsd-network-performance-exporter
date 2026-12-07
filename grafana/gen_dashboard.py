@@ -123,13 +123,14 @@ ts("2. TX queue utilization (qlen / maxqlen)", [
    thresholds=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.5}, {"color": "red", "value": 0.95}])
 y += 8
 ts("3. Software TX packets/s (ifq)", [t(f"rate(netstat_ifq_tx_packets_total{{{IQ}}}[{R}])", QL)],
-   unit="pps", x=0, desc="Packets the stack handed to the queue's start routine (ifq packets).")
+   unit="pps", x=0, desc="Packets accepted INTO the software queue (ifq_enqueue success; counted at enqueue time, before the driver sees them). Rejected packets count as qdrops instead.")
 ts("4. Driver TX packets/s (ring)", [t(f"rate(netstat_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
-   unit="pps", x=12, desc="Packets the driver placed on its TX ring (<drv>-txq kstat). If this goes flat while software TX also stops, the ring is not being serviced.")
+   unit="pps", x=12, desc="Packets the NIC reports transmitted from this queue: ix reads the per-queue hardware register QPTC (accumulated by a 1s driver timeout). This is the 'actually left the box' counter.")
 y += 8
 ts("5. TX throughput: software vs driver", [
     t(f"rate(netstat_ifq_tx_bytes_total{{{IQ}}}[{R}]) * 8", "sw " + QL),
-    t(f"rate(netstat_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "drv " + QL)], unit="bps", x=0)
+    t(f"rate(netstat_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "drv " + QL)], unit="bps", x=0,
+   desc="sw = bytes/s accepted into the ifq software queue (enqueue side). drv = bytes/s the NIC hardware reports transmitted from that queue (QBTC register). Healthy: the two track each other. sw > drv sustained: packets are piling up or being lost between queue and wire. Both flat with drops rising: the queue is wedged (nothing is dequeued, so nothing new is accepted).")
 ts("5b. Software minus driver TX packets/s", [
     t(f"rate(netstat_ifq_tx_packets_total{{{IQ}}}[{R}]) - on(interface,queue) rate(netstat_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
    unit="pps", x=12, min0=False,
