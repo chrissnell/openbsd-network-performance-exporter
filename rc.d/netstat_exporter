@@ -1,13 +1,25 @@
 #!/bin/ksh
 #
 # $OpenBSD netstat_exporter rc.d script
+#
+# rc.d (root) opens /dev/kstat and /dev/pf read-only as fds 3 and 4; the
+# daemon runs unprivileged and only uses those inherited descriptors.
+# If you override netstat_exporter_flags in rc.conf.local, keep
+# "--kstat-fd 3 --pf-fd 4" in them.
 
 daemon="/usr/local/sbin/netstat_exporter"
-daemon_flags="--listen 127.0.0.1:9108"
+daemon_flags="--listen 127.0.0.1:9108 --kstat-fd 3 --pf-fd 4 --diag-dir /var/db/netstat_exporter"
 daemon_user="_netstat_exporter"
+daemon_logger="daemon.info"
 
 . /etc/rc.d/rc.subr
 
+eval "$(typeset -f rc_start | sed -e 's/rc_start/rc_start_real/')"
+rc_start() {
+	3</dev/kstat 4</dev/pf rc_start_real
+}
+
+pexp="${daemon}.*"
 rc_bg=YES
 rc_reload=NO
 
