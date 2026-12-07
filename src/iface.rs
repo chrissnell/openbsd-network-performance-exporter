@@ -263,28 +263,28 @@ pub fn to_metrics(s: &Snapshot) -> Vec<Metric> {
         };
     }
     let mut counters = [
-        c!("netstat_iface_rx_packets_total", "Packets received (if_data.ifi_ipackets)"),
-        c!("netstat_iface_tx_packets_total", "Packets sent (ifi_opackets)"),
-        c!("netstat_iface_rx_bytes_total", "Bytes received (ifi_ibytes)"),
-        c!("netstat_iface_tx_bytes_total", "Bytes sent (ifi_obytes)"),
-        c!("netstat_iface_rx_errors_total", "Input errors (ifi_ierrors)"),
-        c!("netstat_iface_tx_errors_total", "Output errors (ifi_oerrors)"),
-        c!("netstat_iface_rx_drops_total", "Input queue drops (ifi_iqdrops)"),
-        c!("netstat_iface_tx_drops_total", "Output queue drops (ifi_oqdrops; sum of ifq qdrops)"),
-        c!("netstat_iface_collisions_total", "Collisions (ifi_collisions)"),
-        c!("netstat_iface_rx_multicast_total", "Multicast packets received (ifi_imcasts)"),
-        c!("netstat_iface_tx_multicast_total", "Multicast packets sent (ifi_omcasts)"),
-        c!("netstat_iface_rx_noproto_total", "Packets for unsupported protocols (ifi_noproto)"),
+        c!("openbsd_net_iface_rx_packets_total", "Packets received (if_data.ifi_ipackets)"),
+        c!("openbsd_net_iface_tx_packets_total", "Packets sent (ifi_opackets)"),
+        c!("openbsd_net_iface_rx_bytes_total", "Bytes received (ifi_ibytes)"),
+        c!("openbsd_net_iface_tx_bytes_total", "Bytes sent (ifi_obytes)"),
+        c!("openbsd_net_iface_rx_errors_total", "Input errors (ifi_ierrors)"),
+        c!("openbsd_net_iface_tx_errors_total", "Output errors (ifi_oerrors)"),
+        c!("openbsd_net_iface_rx_drops_total", "Input queue drops (ifi_iqdrops)"),
+        c!("openbsd_net_iface_tx_drops_total", "Output queue drops (ifi_oqdrops; sum of ifq qdrops)"),
+        c!("openbsd_net_iface_collisions_total", "Collisions (ifi_collisions)"),
+        c!("openbsd_net_iface_rx_multicast_total", "Multicast packets received (ifi_imcasts)"),
+        c!("openbsd_net_iface_tx_multicast_total", "Multicast packets sent (ifi_omcasts)"),
+        c!("openbsd_net_iface_rx_noproto_total", "Packets for unsupported protocols (ifi_noproto)"),
     ];
     let mut gauges = [
-        g!("netstat_iface_admin_up", "1 if IFF_UP is set (administratively up)"),
-        g!("netstat_iface_running", "1 if IFF_RUNNING is set (driver resources allocated)"),
-        g!("netstat_iface_link_state", "Raw ifi_link_state (0 unknown, 2 down, 4 up, 5 half-duplex, 6 full-duplex)"),
-        g!("netstat_iface_link_up", "1 if LINK_STATE_IS_UP(ifi_link_state)"),
-        g!("netstat_iface_mtu_bytes", "MTU (ifi_mtu)"),
-        g!("netstat_iface_speed_bits_per_second", "Negotiated line rate (ifi_baudrate)"),
-        g!("netstat_iface_lro_enabled", "1 if IFXF_LRO (TCP large receive offload) is enabled"),
-        g!("netstat_iface_last_change_timestamp_seconds", "Unix time of the last operational state change (ifi_lastchange)"),
+        g!("openbsd_net_iface_admin_up", "1 if IFF_UP is set (administratively up)"),
+        g!("openbsd_net_iface_running", "1 if IFF_RUNNING is set (driver resources allocated)"),
+        g!("openbsd_net_iface_link_state", "Raw ifi_link_state (0 unknown, 2 down, 4 up, 5 half-duplex, 6 full-duplex)"),
+        g!("openbsd_net_iface_link_up", "1 if LINK_STATE_IS_UP(ifi_link_state)"),
+        g!("openbsd_net_iface_mtu_bytes", "MTU (ifi_mtu)"),
+        g!("openbsd_net_iface_speed_bits_per_second", "Negotiated line rate (ifi_baudrate)"),
+        g!("openbsd_net_iface_lro_enabled", "1 if IFXF_LRO (TCP large receive offload) is enabled"),
+        g!("openbsd_net_iface_last_change_timestamp_seconds", "Unix time of the last operational state change (ifi_lastchange)"),
     ];
     for i in &s.ifaces {
         let l = [("interface", i.name.as_str())];
@@ -312,10 +312,10 @@ pub fn to_metrics(s: &Snapshot) -> Vec<Metric> {
     }
     let mut out: Vec<Metric> = counters.into_iter().chain(gauges).collect();
 
-    let mut active = g!("netstat_iface_media_active", "1 if SIOCGIFMEDIA reports an active link (IFM_ACTIVE)");
-    let mut fdx = g!("netstat_iface_media_full_duplex", "1 if the active media is full duplex (IFM_FDX)");
-    let mut rxp = g!("netstat_iface_flowcontrol_rx_pause", "1 if receive PAUSE (flow control) is negotiated (IFM_ETH_RXPAUSE)");
-    let mut txp = g!("netstat_iface_flowcontrol_tx_pause", "1 if transmit PAUSE (flow control) is negotiated (IFM_ETH_TXPAUSE)");
+    let mut active = g!("openbsd_net_iface_media_active", "1 if SIOCGIFMEDIA reports an active link (IFM_ACTIVE)");
+    let mut fdx = g!("openbsd_net_iface_media_full_duplex", "1 if the active media is full duplex (IFM_FDX)");
+    let mut rxp = g!("openbsd_net_iface_flowcontrol_rx_pause", "1 if receive PAUSE (flow control) is negotiated (IFM_ETH_RXPAUSE)");
+    let mut txp = g!("openbsd_net_iface_flowcontrol_tx_pause", "1 if transmit PAUSE (flow control) is negotiated (IFM_ETH_TXPAUSE)");
     for (name, m) in &s.media {
         if !m.status_valid {
             continue;

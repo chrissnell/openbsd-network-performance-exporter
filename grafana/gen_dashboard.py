@@ -86,29 +86,29 @@ BOOL = [{"type": "value", "options": {"0": {"text": "no", "color": "green"},
 
 # --- Stall detection -------------------------------------------------------
 row("TX queue stall detection")
-stat("Queues stalled now", f"sum(netstat_txq_stall_active{{{I}}}) or vector(0)", w=4, x=0,
+stat("Queues stalled now", f"sum(openbsd_net_txq_stall_active{{{I}}}) or vector(0)", w=4, x=0,
      steps=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
      desc="Queues the exporter currently considers persistently stalled: qlen==maxqlen, no software or driver TX progress, qdrops rising, held for the hold time (default 45s).")
-stat("Stall incidents (range)", f"sum(increase(netstat_txq_stall_incidents_total{{{I}}}[$__range]))", w=4, x=4,
+stat("Stall incidents (range)", f"sum(increase(openbsd_net_txq_stall_incidents_total{{{I}}}[$__range]))", w=4, x=4,
      steps=[{"color": "green", "value": None}, {"color": "orange", "value": 1}])
-stat("Uptime", f"netstat_system_uptime_seconds{{{I}}}", w=4, x=8, unit="s")
-stat("Kernel", f"netstat_system_kernel_info{{{I}}}", w=12, x=12, legend="#{{build}} {{build_date}}",
+stat("Uptime", f"openbsd_net_system_uptime_seconds{{{I}}}", w=4, x=8, unit="s")
+stat("Kernel", f"openbsd_net_system_kernel_info{{{I}}}", w=12, x=12, legend="#{{build}} {{build_date}}",
      desc="kern.version of the running kernel; use this to compare recurrence across snapshots.",
      mappings=[{"type": "value", "options": {"1": {"text": " "}}}])
 y += 4
-state("21a. Stall state by queue", [t(f"netstat_txq_stall_active{{{IQ}}}", QL)], BOOL, w=12, x=0,
+state("21a. Stall state by queue", [t(f"openbsd_net_txq_stall_active{{{IQ}}}", QL)], BOOL, w=12, x=0,
       desc="Red while a queue is detected as stalled.")
 ts("21b. Stall duration / pre-stall condition time", [
-    t(f"netstat_txq_stall_duration_seconds{{{IQ}}}", "stalled " + QL),
-    t(f"netstat_txq_stall_candidate_seconds{{{IQ}}}", "conditions holding " + QL)], unit="s", x=12,
+    t(f"openbsd_net_txq_stall_duration_seconds{{{IQ}}}", "stalled " + QL),
+    t(f"openbsd_net_txq_stall_candidate_seconds{{{IQ}}}", "conditions holding " + QL)], unit="s", x=12,
    desc="Candidate time rises while stall conditions hold but before the hold threshold; duration counts from the last sample that showed progress.")
 y += 8
 
 # --- TX queues -----------------------------------------------------------------
 row("Transmit queues (ifq software vs driver ring)")
 ts("1. Software TX queue occupancy (qlen)", [
-    t(f"netstat_ifq_tx_qlen{{{IQ}}}", QL),
-    t(f"max by (interface) (netstat_ifq_tx_maxqlen{{{IF}}})", "{{interface}} maxqlen")],
+    t(f"openbsd_net_ifq_tx_qlen{{{IQ}}}", QL),
+    t(f"max by (interface) (openbsd_net_ifq_tx_maxqlen{{{IF}}})", "{{interface}} maxqlen")],
    unit="none", x=0, desc="kstat <if>:0:txq:<q> qlen. The dashed red line is maxqlen (queue capacity); a queue pinned on it is full.",
    overrides=[{"matcher": {"id": "byRegexp", "options": ".*maxqlen$"},
                "properties": [
@@ -118,131 +118,131 @@ ts("1. Software TX queue occupancy (qlen)", [
                    {"id": "custom.lineWidth", "value": 2},
                    {"id": "custom.hideFrom", "value": {"tooltip": True, "viz": False, "legend": False}}]}])
 ts("2. TX queue utilization (qlen / maxqlen)", [
-    t(f"netstat_ifq_tx_qlen{{{IQ}}} / netstat_ifq_tx_maxqlen{{{IQ}}}", QL)],
+    t(f"openbsd_net_ifq_tx_qlen{{{IQ}}} / openbsd_net_ifq_tx_maxqlen{{{IQ}}}", QL)],
    unit="percentunit", x=12,
    thresholds=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.5}, {"color": "red", "value": 0.95}])
 y += 8
-ts("3. Software TX packets/s (ifq)", [t(f"rate(netstat_ifq_tx_packets_total{{{IQ}}}[{R}])", QL)],
+ts("3. Software TX packets/s (ifq)", [t(f"rate(openbsd_net_ifq_tx_packets_total{{{IQ}}}[{R}])", QL)],
    unit="pps", x=0, desc="Packets accepted INTO the software queue (ifq_enqueue success; counted at enqueue time, before the driver sees them). Rejected packets count as qdrops instead.")
-ts("4. Driver TX packets/s (ring)", [t(f"rate(netstat_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
+ts("4. Driver TX packets/s (ring)", [t(f"rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
    unit="pps", x=12, desc="Packets the NIC reports transmitted from this queue: ix reads the per-queue hardware register QPTC (accumulated by a 1s driver timeout). This is the 'actually left the box' counter.")
 y += 8
 ts("5. TX throughput: software vs driver", [
-    t(f"rate(netstat_ifq_tx_bytes_total{{{IQ}}}[{R}]) * 8", "sw " + QL),
-    t(f"rate(netstat_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "drv " + QL)], unit="bps", x=0,
+    t(f"rate(openbsd_net_ifq_tx_bytes_total{{{IQ}}}[{R}]) * 8", "sw " + QL),
+    t(f"rate(openbsd_net_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "drv " + QL)], unit="bps", x=0,
    desc="sw = bytes/s accepted into the ifq software queue (enqueue side). drv = bytes/s the NIC hardware reports transmitted from that queue (QBTC register). Healthy: the two track each other. sw > drv sustained: packets are piling up or being lost between queue and wire. Both flat with drops rising: the queue is wedged (nothing is dequeued, so nothing new is accepted).")
 ts("5b. Software minus driver TX packets/s", [
-    t(f"rate(netstat_ifq_tx_packets_total{{{IQ}}}[{R}]) - on(interface,queue) rate(netstat_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
+    t(f"rate(openbsd_net_ifq_tx_packets_total{{{IQ}}}[{R}]) - on(interface,queue) rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
    unit="pps", x=12, min0=False,
    desc="Normally near zero. Shows which layer stops first when a queue wedges.")
 y += 8
-ts("6. TX queue drops/s", [t(f"rate(netstat_ifq_tx_qdrops_total{{{IQ}}}[{R}])", QL)], unit="pps", x=0,
+ts("6. TX queue drops/s", [t(f"rate(openbsd_net_ifq_tx_qdrops_total{{{IQ}}}[{R}])", QL)], unit="pps", x=0,
    thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 0.001}])
-ts("7. Cumulative TX queue drops", [t(f"netstat_ifq_tx_qdrops_total{{{IQ}}}", QL)], unit="none", x=12,
+ts("7. Cumulative TX queue drops", [t(f"openbsd_net_ifq_tx_qdrops_total{{{IQ}}}", QL)], unit="none", x=12,
    desc="Raw kernel counter since boot (or since the queue was created).")
 y += 8
-state("8. Output-active (oactive) by queue", [t(f"netstat_ifq_tx_oactive{{{IQ}}}", QL)], BOOL, w=12, x=0,
+state("8. Output-active (oactive) by queue", [t(f"openbsd_net_ifq_tx_oactive{{{IQ}}}", QL)], BOOL, w=12, x=0,
       desc="ifq oactive: the driver marked the ring full. The failure under investigation has oactive=false while qlen=maxqlen.")
-ts("9. oactive transitions/s", [t(f"rate(netstat_ifq_tx_oactives_total{{{IQ}}}[{R}])", QL)], unit="ops", x=12)
+ts("9. oactive transitions/s", [t(f"rate(openbsd_net_ifq_tx_oactives_total{{{IQ}}}[{R}])", QL)], unit="ops", x=12)
 y += 8
 
 # --- Interrupts & CPU ------------------------------------------------------------
 row("Interrupts and CPU")
 ts("10. MSI-X interrupts/s by queue", [
-    t(f'rate(netstat_intr_total{{{IF},queue=~"$queue"}}[{R}])', "{{source}} (irq{{irq}})"),
-    t(f'rate(netstat_intr_total{{{IF},queue=""}}[{R}])', "{{source}} link (irq{{irq}})")],
+    t(f'rate(openbsd_net_intr_total{{{IF},queue=~"$queue"}}[{R}])', "{{source}} (irq{{irq}})"),
+    t(f'rate(openbsd_net_intr_total{{{IF},queue=""}}[{R}])', "{{source}} link (irq{{irq}})")],
    unit="ops", x=0, desc="kern.intrcnt. A queue vector serves both RX and TX completion, so continued interrupts do not prove TX completion is running.")
 ts("13a. Per-core CPU busy", [
-    t(f'1 - rate(netstat_cpu_seconds_total{{{I},mode="idle"}}[{R}])', "cpu{{cpu}} busy"),
-    t(f'rate(netstat_cpu_seconds_total{{{I},mode="interrupt"}}[{R}])', "cpu{{cpu}} interrupt")],
+    t(f'1 - rate(openbsd_net_cpu_seconds_total{{{I},mode="idle"}}[{R}])', "cpu{{cpu}} busy"),
+    t(f'rate(openbsd_net_cpu_seconds_total{{{I},mode="interrupt"}}[{R}])', "cpu{{cpu}} interrupt")],
    unit="percentunit", x=12)
 y += 8
 ts("13b. System CPU by mode (all cores)", [
-    t(f"avg by (mode) (rate(netstat_cpu_seconds_total{{{I}}}[{R}]))", "{{mode}}")],
+    t(f"avg by (mode) (rate(openbsd_net_cpu_seconds_total{{{I}}}[{R}]))", "{{mode}}")],
    unit="percentunit", x=0, stack=True)
-ts("Load average", [t(f"netstat_system_load_average{{{I}}}", "{{period}}")], unit="none", x=12)
+ts("Load average", [t(f"openbsd_net_system_load_average{{{I}}}", "{{period}}")], unit="none", x=12)
 y += 8
 
 # --- RX queues -------------------------------------------------------------------
 row("Receive queues")
 ts("11. RX packets/s: software vs driver", [
-    t(f"rate(netstat_ifq_rx_packets_total{{{IQ}}}[{R}])", "sw " + QL),
-    t(f"rate(netstat_nic_rxq_packets_total{{{IQ}}}[{R}])", "drv " + QL)], unit="pps", x=0,
+    t(f"rate(openbsd_net_ifq_rx_packets_total{{{IQ}}}[{R}])", "sw " + QL),
+    t(f"rate(openbsd_net_nic_rxq_packets_total{{{IQ}}}[{R}])", "drv " + QL)], unit="pps", x=0,
    desc="Shows whether RX keeps flowing on a queue whose TX side has stalled.")
 ts("12. RX drops and occupancy", [
-    t(f"rate(netstat_ifq_rx_qdrops_total{{{IQ}}}[{R}])", "sw qdrops/s " + QL),
-    t(f"rate(netstat_ifq_rx_fdrops_total{{{IQ}}}[{R}])", "sw fdrops/s " + QL),
-    t(f"rate(netstat_nic_rxq_qdrops_total{{{IQ}}}[{R}])", "drv qdrops/s " + QL),
-    t(f"netstat_ifq_rx_qlen{{{IQ}}}", "qlen " + QL)], unit="short", x=12)
+    t(f"rate(openbsd_net_ifq_rx_qdrops_total{{{IQ}}}[{R}])", "sw qdrops/s " + QL),
+    t(f"rate(openbsd_net_ifq_rx_fdrops_total{{{IQ}}}[{R}])", "sw fdrops/s " + QL),
+    t(f"rate(openbsd_net_nic_rxq_qdrops_total{{{IQ}}}[{R}])", "drv qdrops/s " + QL),
+    t(f"openbsd_net_ifq_rx_qlen{{{IQ}}}", "qlen " + QL)], unit="short", x=12)
 y += 8
 
 # --- Interface & Ethernet ------------------------------------------------------------
 row("Interfaces and Ethernet")
 ts("14a. Interface throughput", [
-    t(f"rate(netstat_iface_rx_bytes_total{{{IF}}}[{R}]) * 8", "{{interface}} rx"),
-    t(f"-rate(netstat_iface_tx_bytes_total{{{IF}}}[{R}]) * 8", "{{interface}} tx")], unit="bps", x=0, min0=False)
+    t(f"rate(openbsd_net_iface_rx_bytes_total{{{IF}}}[{R}]) * 8", "{{interface}} rx"),
+    t(f"-rate(openbsd_net_iface_tx_bytes_total{{{IF}}}[{R}]) * 8", "{{interface}} tx")], unit="bps", x=0, min0=False)
 ts("14b. Interface packets/s, errors, drops", [
-    t(f"rate(netstat_iface_rx_packets_total{{{IF}}}[{R}])", "{{interface}} rx pps"),
-    t(f"rate(netstat_iface_tx_packets_total{{{IF}}}[{R}])", "{{interface}} tx pps"),
-    t(f"rate(netstat_iface_tx_drops_total{{{IF}}}[{R}])", "{{interface}} tx drops/s"),
-    t(f"rate(netstat_iface_rx_drops_total{{{IF}}}[{R}])", "{{interface}} rx drops/s"),
-    t(f"rate(netstat_iface_rx_errors_total{{{IF}}}[{R}]) + rate(netstat_iface_tx_errors_total{{{IF}}}[{R}])", "{{interface}} errors/s")],
+    t(f"rate(openbsd_net_iface_rx_packets_total{{{IF}}}[{R}])", "{{interface}} rx pps"),
+    t(f"rate(openbsd_net_iface_tx_packets_total{{{IF}}}[{R}])", "{{interface}} tx pps"),
+    t(f"rate(openbsd_net_iface_tx_drops_total{{{IF}}}[{R}])", "{{interface}} tx drops/s"),
+    t(f"rate(openbsd_net_iface_rx_drops_total{{{IF}}}[{R}])", "{{interface}} rx drops/s"),
+    t(f"rate(openbsd_net_iface_rx_errors_total{{{IF}}}[{R}]) + rate(openbsd_net_iface_tx_errors_total{{{IF}}}[{R}])", "{{interface}} errors/s")],
    unit="pps", x=12)
 y += 8
 ts("15. Ethernet CRC errors/s", [
-    t(f'rate(netstat_nic_hw_stat_total{{{IF},stat=~".*crc.*"}}[{R}])', "{{interface}} {{stat}}")], unit="pps", x=0,
+    t(f'rate(openbsd_net_nic_hw_stat_total{{{IF},stat=~".*crc.*"}}[{R}])', "{{interface}} {{stat}}")], unit="pps", x=0,
    thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 0.001}])
 ts("16. Ethernet XON/XOFF (PAUSE) frames/s", [
-    t(f'rate(netstat_nic_hw_stat_total{{{IF},stat=~".*x(on|off).*"}}[{R}])', "{{interface}} {{stat}}")], unit="pps", x=12)
+    t(f'rate(openbsd_net_nic_hw_stat_total{{{IF},stat=~".*x(on|off).*"}}[{R}])', "{{interface}} {{stat}}")], unit="pps", x=12)
 y += 8
 state("17a. Link up / running", [
-    t(f"1 - netstat_iface_link_up{{{IF}}}", "{{interface}} link down"),
-    t(f"netstat_iface_admin_up{{{IF}}} - netstat_iface_running{{{IF}}}", "{{interface}} up but not running")],
+    t(f"1 - openbsd_net_iface_link_up{{{IF}}}", "{{interface}} link down"),
+    t(f"openbsd_net_iface_admin_up{{{IF}}} - openbsd_net_iface_running{{{IF}}}", "{{interface}} up but not running")],
     BOOL, w=8, x=0)
-ts("17b. Negotiated speed", [t(f"netstat_iface_speed_bits_per_second{{{IF}}}", "{{interface}}")], unit="bps", w=8, x=8)
+ts("17b. Negotiated speed", [t(f"openbsd_net_iface_speed_bits_per_second{{{IF}}}", "{{interface}}")], unit="bps", w=8, x=8)
 ts("17c. Link/reset transitions and log events", [
-    t(f"increase(netstat_iface_link_transitions_total{{{IF}}}[{R}])", "{{interface}} link transitions"),
-    t(f"increase(netstat_iface_running_transitions_total{{{IF}}}[{R}])", "{{interface}} running transitions"),
-    t(f"sum by (category, interface) (increase(netstat_log_events_total{{{I}}}[{R}]))", "log {{category}} {{interface}}")],
+    t(f"increase(openbsd_net_iface_link_transitions_total{{{IF}}}[{R}])", "{{interface}} link transitions"),
+    t(f"increase(openbsd_net_iface_running_transitions_total{{{IF}}}[{R}])", "{{interface}} running transitions"),
+    t(f"sum by (category, interface) (increase(openbsd_net_log_events_total{{{I}}}[{R}]))", "log {{category}} {{interface}}")],
    unit="none", w=8, x=16, draw="bars",
    desc="Routing-socket RTM_IFINFO transitions plus syslog lines in categories watchdog/link/reset/enobufs/mbuf/driver_error.")
 y += 8
 state("Flow control and offload", [
-    t(f"netstat_iface_flowcontrol_rx_pause{{{IF}}}", "{{interface}} rxpause"),
-    t(f"netstat_iface_flowcontrol_tx_pause{{{IF}}}", "{{interface}} txpause"),
-    t(f"netstat_iface_lro_enabled{{{IF}}}", "{{interface}} LRO"),
-    t(f"netstat_iface_media_full_duplex{{{IF}}}", "{{interface}} full-duplex")],
+    t(f"openbsd_net_iface_flowcontrol_rx_pause{{{IF}}}", "{{interface}} rxpause"),
+    t(f"openbsd_net_iface_flowcontrol_tx_pause{{{IF}}}", "{{interface}} txpause"),
+    t(f"openbsd_net_iface_lro_enabled{{{IF}}}", "{{interface}} LRO"),
+    t(f"openbsd_net_iface_media_full_duplex{{{IF}}}", "{{interface}} full-duplex")],
     [{"type": "value", "options": {"0": {"text": "off", "color": "text"}, "1": {"text": "on", "color": "blue"}}}],
     w=12, x=0)
 ts("Hardware packet size distribution", [
-    t(f'rate(netstat_nic_hw_stat_total{{{IF},stat=~"(rx|tx)_[0-9].*b"}}[{R}])', "{{interface}} {{stat}}")],
+    t(f'rate(openbsd_net_nic_hw_stat_total{{{IF},stat=~"(rx|tx)_[0-9].*b"}}[{R}])', "{{interface}} {{stat}}")],
    unit="pps", x=12, stack=True)
 y += 8
 
 # --- Memory -----------------------------------------------------------------------
 row("Network memory (mbufs)")
 ts("18a. Network memory", [
-    t(f"netstat_mbuf_network_memory_bytes{{{I}}}", "{{kind}}")], unit="bytes", w=8, x=0)
+    t(f"openbsd_net_mbuf_network_memory_bytes{{{I}}}", "{{kind}}")], unit="bytes", w=8, x=0)
 ts("18b. Cluster pools in use", [
-    t(f"netstat_mbuf_pool_in_use{{{I}}}", "{{pool}} ({{size}}B)"),
-    t(f"netstat_mbufs_in_use{{{I}}}", "mbufs")], unit="none", w=8, x=8)
+    t(f"openbsd_net_mbuf_pool_in_use{{{I}}}", "{{pool}} ({{size}}B)"),
+    t(f"openbsd_net_mbufs_in_use{{{I}}}", "mbufs")], unit="none", w=8, x=8)
 ts("19. Mbuf allocation failures / delays /s", [
-    t(f"rate(netstat_mbuf_drops_total{{{I}}}[{R}])", "denied"),
-    t(f"rate(netstat_mbuf_wait_total{{{I}}}[{R}])", "delayed"),
-    t(f"rate(netstat_mbuf_drain_total{{{I}}}[{R}])", "drain calls"),
-    t(f"sum by (pool) (rate(netstat_mbuf_pool_alloc_failures_total{{{I}}}[{R}]))", "pool fail {{pool}}")],
+    t(f"rate(openbsd_net_mbuf_drops_total{{{I}}}[{R}])", "denied"),
+    t(f"rate(openbsd_net_mbuf_wait_total{{{I}}}[{R}])", "delayed"),
+    t(f"rate(openbsd_net_mbuf_drain_total{{{I}}}[{R}])", "drain calls"),
+    t(f"sum by (pool) (rate(openbsd_net_mbuf_pool_alloc_failures_total{{{I}}}[{R}]))", "pool fail {{pool}}")],
    unit="ops", w=8, x=16, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 0.001}])
 y += 8
 
 # --- PF ---------------------------------------------------------------------------
 row("PF")
 ts("20a. PF state table utilization", [
-    t(f'pf_state_total{{{I}}} / on(instance) netstat_pf_limit{{{I},limit="states"}}', "states / limit")],
+    t(f'pf_state_total{{{I}}} / on(instance) openbsd_net_pf_limit{{{I},limit="states"}}', "states / limit")],
    unit="percentunit", w=8, x=0,
    thresholds=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.7}, {"color": "red", "value": 0.9}],
    desc="pf_state_total comes from pf_exporter; the limit from this exporter (pfctl -sm).")
 ts("20b. PF congestion, memory, state failures /s", [
-    t(f'rate(netstat_pf_reason_total{{{I},reason=~"congestion|memory|state-insert|state-limit|src-limit"}}[{R}])', "{{reason}}")],
+    t(f'rate(openbsd_net_pf_reason_total{{{I},reason=~"congestion|memory|state-insert|state-limit|src-limit"}}[{R}])', "{{reason}}")],
    unit="pps", w=8, x=8, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 0.001}])
 ts("20c. PF state ops/s", [
     t(f"rate(pf_state_inserts_total{{{I}}}[{R}])", "inserts"),
@@ -252,10 +252,10 @@ y += 8
 
 # --- Exporter ---------------------------------------------------------------------
 row("Exporter health")
-state("Collector status", [t(f"1 - netstat_exporter_collector_up{{{I}}}", "{{collector}}")],
+state("Collector status", [t(f"1 - openbsd_net_exporter_collector_up{{{I}}}", "{{collector}}")],
       [{"type": "value", "options": {"0": {"text": "ok", "color": "green"}, "1": {"text": "FAIL", "color": "red"}}}],
       w=12, x=0)
-ts("Collector duration", [t(f"netstat_exporter_collector_duration_seconds{{{I}}}", "{{collector}}")], unit="s", x=12)
+ts("Collector duration", [t(f"openbsd_net_exporter_collector_duration_seconds{{{I}}}", "{{collector}}")], unit="s", x=12)
 y += 8
 
 
@@ -277,18 +277,18 @@ dash = {
     "schemaVersion": 39,
     "annotations": {"list": [
         {"name": "TX stall onset", "datasource": DS, "enable": True, "iconColor": "red",
-         "expr": f"changes(netstat_txq_stall_incidents_total{{{I}}}[1m]) > 0",
+         "expr": f"changes(openbsd_net_txq_stall_incidents_total{{{I}}}[1m]) > 0",
          "titleFormat": "TX stall {{interface}} q{{queue}}", "step": "5s"},
         {"name": "Link / reset / log event", "datasource": DS, "enable": True, "iconColor": "orange",
-         "expr": f"(sum by (interface) (changes(netstat_iface_link_transitions_total{{{I}}}[1m]) + changes(netstat_iface_running_transitions_total{{{I}}}[1m])) > 0) or (sum by (category) (increase(netstat_log_events_total{{{I}}}[1m])) > 0)",
+         "expr": f"(sum by (interface) (changes(openbsd_net_iface_link_transitions_total{{{I}}}[1m]) + changes(openbsd_net_iface_running_transitions_total{{{I}}}[1m])) > 0) or (sum by (category) (increase(openbsd_net_log_events_total{{{I}}}[1m])) > 0)",
          "titleFormat": "{{interface}}{{category}}", "step": "5s"},
         {"name": "Reboot", "datasource": DS, "enable": True, "iconColor": "purple",
-         "expr": f"changes(netstat_system_boot_time_seconds{{{I}}}[1m]) > 0", "titleFormat": "boot", "step": "15s"},
+         "expr": f"changes(openbsd_net_system_boot_time_seconds{{{I}}}[1m]) > 0", "titleFormat": "boot", "step": "15s"},
     ]},
     "templating": {"list": [
-        var("instance", "label_values(netstat_exporter_up, instance)", multi=False, include_all=False),
-        var("interface", 'label_values(netstat_ifq_tx_qlen{instance=~"$instance"}, interface)'),
-        var("queue", 'label_values(netstat_ifq_tx_qlen{instance=~"$instance",interface=~"$interface"}, queue)'),
+        var("instance", "label_values(openbsd_net_exporter_up, instance)", multi=False, include_all=False),
+        var("interface", 'label_values(openbsd_net_ifq_tx_qlen{instance=~"$instance"}, interface)'),
+        var("queue", 'label_values(openbsd_net_ifq_tx_qlen{instance=~"$instance",interface=~"$interface"}, queue)'),
     ]},
     "panels": panels,
 }

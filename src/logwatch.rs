@@ -1,7 +1,7 @@
 //! Counts network-relevant syslog events by fixed category. Message text
 //! never becomes a label; `interface` is set only when the message names a
 //! device that currently exists. Original event times are kept in
-//! netstat_log_event_last_timestamp_seconds; full text stays in syslog.
+//! openbsd_net_log_event_last_timestamp_seconds; full text stays in syslog.
 
 use crate::metrics::Metric;
 use std::collections::BTreeMap;
@@ -130,7 +130,7 @@ impl Counts {
             Some(p) => p,
             None => return,
         };
-        if p.program == "netstat_exporter" {
+        if p.program == "network_performance_exporter" {
             return;
         }
         let cats = classify(&p);
@@ -154,11 +154,11 @@ impl Counts {
 
     pub fn metrics(&self) -> Vec<Metric> {
         let mut n = Metric::counter(
-            "netstat_log_events_total",
+            "openbsd_net_log_events_total",
             "Syslog lines matching a network event category since exporter start",
         );
         let mut t = Metric::gauge(
-            "netstat_log_event_last_timestamp_seconds",
+            "openbsd_net_log_event_last_timestamp_seconds",
             "Original syslog timestamp of the most recent event in this category",
         );
         // Always expose every category so absent() and rate() behave.

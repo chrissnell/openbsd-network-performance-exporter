@@ -1,12 +1,12 @@
-use openbsd_netstat_exporter::mbstat::{to_metrics as mbstat_to_metrics, Mbstat};
-use openbsd_netstat_exporter::metrics::{Metric, MetricKind, render};
-use openbsd_netstat_exporter::pool::{to_metrics as pool_to_metrics, KinfoPool, PoolInfo};
+use openbsd_network_performance_exporter::mbstat::{to_metrics as mbstat_to_metrics, Mbstat};
+use openbsd_network_performance_exporter::metrics::{Metric, MetricKind, render};
+use openbsd_network_performance_exporter::pool::{to_metrics as pool_to_metrics, KinfoPool, PoolInfo};
 
 #[test]
 fn renders_gauge_with_labels() {
     let metrics = vec![
         Metric {
-            name: "netstat_mbuf_clusters_in_use".to_string(),
+            name: "openbsd_net_mbuf_clusters_in_use".to_string(),
             help: "Current mbuf clusters allocated, by size".to_string(),
             kind: MetricKind::Gauge,
             samples: vec![
@@ -16,25 +16,25 @@ fn renders_gauge_with_labels() {
         },
     ];
     let out = render(&metrics);
-    assert!(out.contains("# HELP netstat_mbuf_clusters_in_use Current mbuf clusters allocated, by size"));
-    assert!(out.contains("# TYPE netstat_mbuf_clusters_in_use gauge"));
-    assert!(out.contains(r#"netstat_mbuf_clusters_in_use{size="2048"} 42"#));
-    assert!(out.contains(r#"netstat_mbuf_clusters_in_use{size="4096"} 357"#));
+    assert!(out.contains("# HELP openbsd_net_mbuf_clusters_in_use Current mbuf clusters allocated, by size"));
+    assert!(out.contains("# TYPE openbsd_net_mbuf_clusters_in_use gauge"));
+    assert!(out.contains(r#"openbsd_net_mbuf_clusters_in_use{size="2048"} 42"#));
+    assert!(out.contains(r#"openbsd_net_mbuf_clusters_in_use{size="4096"} 357"#));
 }
 
 #[test]
 fn renders_counter_without_labels() {
     let metrics = vec![
         Metric {
-            name: "netstat_mbuf_drops_total".to_string(),
+            name: "openbsd_net_mbuf_drops_total".to_string(),
             help: "Times mbuf allocator failed".to_string(),
             kind: MetricKind::Counter,
             samples: vec![(vec![], 7.0)],
         },
     ];
     let out = render(&metrics);
-    assert!(out.contains("# TYPE netstat_mbuf_drops_total counter"));
-    assert!(out.contains("netstat_mbuf_drops_total 7"));
+    assert!(out.contains("# TYPE openbsd_net_mbuf_drops_total counter"));
+    assert!(out.contains("openbsd_net_mbuf_drops_total 7"));
 }
 
 #[test]
@@ -52,10 +52,10 @@ fn mbstat_converts_to_metrics() {
         m_pulldown_copy: 0,
     };
     let metrics = mbstat_to_metrics(&fixture);
-    let rendered = openbsd_netstat_exporter::metrics::render(&metrics);
-    assert!(rendered.contains("netstat_mbuf_drops_total 5"));
-    assert!(rendered.contains("netstat_mbuf_defrag_alloc_total 2"));
-    assert!(rendered.contains("netstat_mbuf_pullup_alloc_total 1"));
+    let rendered = openbsd_network_performance_exporter::metrics::render(&metrics);
+    assert!(rendered.contains("openbsd_net_mbuf_drops_total 5"));
+    assert!(rendered.contains("openbsd_net_mbuf_defrag_alloc_total 2"));
+    assert!(rendered.contains("openbsd_net_mbuf_pullup_alloc_total 1"));
 }
 
 #[test]
@@ -77,8 +77,8 @@ fn pool_filter_and_metrics() {
         },
     ];
     let metrics = pool_to_metrics(&pools);
-    let rendered = openbsd_netstat_exporter::metrics::render(&metrics);
-    assert!(rendered.contains(r#"netstat_mbuf_pool_in_use{pool="mcl4k",size="4096"} 357"#));
+    let rendered = openbsd_network_performance_exporter::metrics::render(&metrics);
+    assert!(rendered.contains(r#"openbsd_net_mbuf_pool_in_use{pool="mcl4k",size="4096"} 357"#));
     assert!(!rendered.contains("vnodepl"));
 }
 
@@ -101,18 +101,18 @@ fn mbstat_exports_all_netstat_m_fields() {
         m_pulldown_copy: 9,
     };
     let r = render(&mbstat_to_metrics(&fixture));
-    assert!(r.contains("netstat_mbufs_in_use 15"));
-    assert!(r.contains(r#"netstat_mbuf_type_in_use{type="header"} 5"#));
-    assert!(r.contains("netstat_mbuf_wait_total 3"));
-    assert!(r.contains("netstat_mbuf_prepend_alloc_total 6"));
-    assert!(r.contains("netstat_mbuf_pullup_copy_total 7"));
-    assert!(r.contains("netstat_mbuf_pulldown_alloc_total 8"));
-    assert!(r.contains("netstat_mbuf_pulldown_copy_total 9"));
+    assert!(r.contains("openbsd_net_mbufs_in_use 15"));
+    assert!(r.contains(r#"openbsd_net_mbuf_type_in_use{type="header"} 5"#));
+    assert!(r.contains("openbsd_net_mbuf_wait_total 3"));
+    assert!(r.contains("openbsd_net_mbuf_prepend_alloc_total 6"));
+    assert!(r.contains("openbsd_net_mbuf_pullup_copy_total 7"));
+    assert!(r.contains("openbsd_net_mbuf_pulldown_alloc_total 8"));
+    assert!(r.contains("openbsd_net_mbuf_pulldown_copy_total 9"));
 }
 
 #[test]
 fn network_memory_matches_netstat_m_formula() {
-    use openbsd_netstat_exporter::pool::network_memory;
+    use openbsd_network_performance_exporter::pool::network_memory;
     let pools = vec![
         PoolInfo {
             name: "mbufpl".to_string(),
@@ -128,7 +128,7 @@ fn network_memory_matches_netstat_m_formula() {
         },
     ];
     let r = render(&[network_memory(&pools, Some(100))]);
-    assert!(r.contains(r#"netstat_mbuf_network_memory_bytes{kind="current"} 57344"#));
-    assert!(r.contains(r#"netstat_mbuf_network_memory_bytes{kind="peak"} 106496"#));
-    assert!(r.contains(r#"netstat_mbuf_network_memory_bytes{kind="max"} 204800"#));
+    assert!(r.contains(r#"openbsd_net_mbuf_network_memory_bytes{kind="current"} 57344"#));
+    assert!(r.contains(r#"openbsd_net_mbuf_network_memory_bytes{kind="peak"} 106496"#));
+    assert!(r.contains(r#"openbsd_net_mbuf_network_memory_bytes{kind="max"} 204800"#));
 }

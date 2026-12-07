@@ -1,11 +1,11 @@
 //! Parsers for interface, interrupt, pf, system, and syslog sources.
 
-use openbsd_netstat_exporter::iface::{self, decode_media, parse_iflist, IF_MSGHDR_LEN};
-use openbsd_netstat_exporter::ifwatch::Tracker;
-use openbsd_netstat_exporter::intr::{self, split_source, Intr};
-use openbsd_netstat_exporter::logwatch::{classify, parse_line, Counts, Tailer};
-use openbsd_netstat_exporter::metrics::{render, sanitize};
-use openbsd_netstat_exporter::{osutil, pf, system};
+use openbsd_network_performance_exporter::iface::{self, decode_media, parse_iflist, IF_MSGHDR_LEN};
+use openbsd_network_performance_exporter::ifwatch::Tracker;
+use openbsd_network_performance_exporter::intr::{self, split_source, Intr};
+use openbsd_network_performance_exporter::logwatch::{classify, parse_line, Counts, Tailer};
+use openbsd_network_performance_exporter::metrics::{render, sanitize};
+use openbsd_network_performance_exporter::{osutil, pf, system};
 use std::collections::BTreeSet;
 use std::io::Write;
 
@@ -60,16 +60,16 @@ fn iflist_parses_one_entry_per_interface() {
         media: vec![("ix0".into(), decode_media(0x3, 0x0000_0100_0006_0100 | 0x18))],
     };
     let out = render(&iface::to_metrics(&snap));
-    assert!(out.contains(r#"netstat_iface_rx_packets_total{interface="ix0"} 749240"#));
-    assert!(out.contains(r#"netstat_iface_tx_drops_total{interface="ix0"} 372"#));
-    assert!(out.contains(r#"netstat_iface_lro_enabled{interface="ix0"} 1"#));
-    assert!(out.contains(r#"netstat_iface_running{interface="ix1"} 0"#));
-    assert!(out.contains(r#"netstat_iface_link_up{interface="ix1"} 0"#));
-    assert!(out.contains(r#"netstat_iface_speed_bits_per_second{interface="ix0"} 10000000000"#));
-    assert!(out.contains(r#"netstat_iface_media_full_duplex{interface="ix0"} 1"#));
-    assert!(out.contains(r#"netstat_iface_flowcontrol_rx_pause{interface="ix0"} 1"#));
-    assert!(out.contains(r#"netstat_iface_flowcontrol_tx_pause{interface="ix0"} 1"#));
-    assert_eq!(out.matches(r#"netstat_iface_mtu_bytes{interface="ix0"}"#).count(), 1);
+    assert!(out.contains(r#"openbsd_net_iface_rx_packets_total{interface="ix0"} 749240"#));
+    assert!(out.contains(r#"openbsd_net_iface_tx_drops_total{interface="ix0"} 372"#));
+    assert!(out.contains(r#"openbsd_net_iface_lro_enabled{interface="ix0"} 1"#));
+    assert!(out.contains(r#"openbsd_net_iface_running{interface="ix1"} 0"#));
+    assert!(out.contains(r#"openbsd_net_iface_link_up{interface="ix1"} 0"#));
+    assert!(out.contains(r#"openbsd_net_iface_speed_bits_per_second{interface="ix0"} 10000000000"#));
+    assert!(out.contains(r#"openbsd_net_iface_media_full_duplex{interface="ix0"} 1"#));
+    assert!(out.contains(r#"openbsd_net_iface_flowcontrol_rx_pause{interface="ix0"} 1"#));
+    assert!(out.contains(r#"openbsd_net_iface_flowcontrol_tx_pause{interface="ix0"} 1"#));
+    assert_eq!(out.matches(r#"openbsd_net_iface_mtu_bytes{interface="ix0"}"#).count(), 1);
 }
 
 #[test]
@@ -100,10 +100,10 @@ fn interrupt_sources_split_into_interface_and_queue() {
     ];
     let nets: BTreeSet<String> = ["ix0".to_string()].into();
     let out = render(&intr::to_metrics(&v, &nets));
-    assert!(out.contains(r#"netstat_intr_total{source="ix0:3",irq="67",device="ix0",interface="ix0",queue="3"} 107611"#));
-    assert!(out.contains(r#"netstat_intr_total{source="ix0",irq="68",device="ix0",interface="ix0",queue=""} 2"#));
-    assert!(out.contains(r#"netstat_intr_total{source="ahci0",irq="53",device="ahci0",interface="",queue=""} 9"#));
-    assert!(out.contains(r#"netstat_intr_total{source="clock",irq="0",device="",interface="",queue=""} 191585"#));
+    assert!(out.contains(r#"openbsd_net_intr_total{source="ix0:3",irq="67",device="ix0",interface="ix0",queue="3"} 107611"#));
+    assert!(out.contains(r#"openbsd_net_intr_total{source="ix0",irq="68",device="ix0",interface="ix0",queue=""} 2"#));
+    assert!(out.contains(r#"openbsd_net_intr_total{source="ahci0",irq="53",device="ahci0",interface="",queue=""} 9"#));
+    assert!(out.contains(r#"openbsd_net_intr_total{source="clock",irq="0",device="",interface="",queue=""} 191585"#));
 }
 
 #[test]
@@ -120,10 +120,10 @@ fn pf_status_offsets() {
     assert_eq!((s.counters[7], s.counters[5], s.lcounters[8], s.scounters[1]), (11, 12, 13, 14));
     assert_eq!((s.states, s.src_nodes), (8871, 3));
     let out = render(&pf::to_metrics(&s, &[(0, 100000)]));
-    assert!(out.contains(r#"netstat_pf_reason_total{reason="congestion"} 11"#));
-    assert!(out.contains(r#"netstat_pf_reason_total{reason="memory"} 12"#));
-    assert!(out.contains(r#"netstat_pf_limit_counter_total{counter="syncookies_sent"} 13"#));
-    assert!(out.contains(r#"netstat_pf_limit{limit="states"} 100000"#));
+    assert!(out.contains(r#"openbsd_net_pf_reason_total{reason="congestion"} 11"#));
+    assert!(out.contains(r#"openbsd_net_pf_reason_total{reason="memory"} 12"#));
+    assert!(out.contains(r#"openbsd_net_pf_limit_counter_total{counter="syncookies_sent"} 13"#));
+    assert!(out.contains(r#"openbsd_net_pf_limit{limit="states"} 100000"#));
     // pf_exporter already exports these.
     assert!(!out.contains("state_searches"));
 }
@@ -167,11 +167,11 @@ fn syslog_classification() {
     c.ingest(l, now, |d| d == "ix0");
     c.ingest("Dec  7 14:15:20 bermuda /bsd: foo9: watchdog timeout", now, |d| d == "ix0");
     let out = render(&c.metrics());
-    assert!(out.contains(r#"netstat_log_events_total{category="watchdog",interface="ix0"} 1"#));
+    assert!(out.contains(r#"openbsd_net_log_events_total{category="watchdog",interface="ix0"} 1"#));
     // Unknown device names do not become label values.
-    assert!(out.contains(r#"netstat_log_events_total{category="watchdog",interface=""} 1"#));
-    assert!(out.contains(r#"netstat_log_events_total{category="enobufs",interface=""} 0"#));
-    assert!(out.contains(r#"netstat_log_event_last_timestamp_seconds{category="watchdog",interface="ix0"}"#));
+    assert!(out.contains(r#"openbsd_net_log_events_total{category="watchdog",interface=""} 1"#));
+    assert!(out.contains(r#"openbsd_net_log_events_total{category="enobufs",interface=""} 0"#));
+    assert!(out.contains(r#"openbsd_net_log_event_last_timestamp_seconds{category="watchdog",interface="ix0"}"#));
 }
 
 #[test]

@@ -264,27 +264,27 @@ impl Detector {
 
     pub fn metrics(&self) -> Vec<Metric> {
         let mut active = Metric::gauge(
-            "netstat_txq_stall_active",
+            "openbsd_net_txq_stall_active",
             "1 while the exporter considers this transmit queue persistently stalled",
         );
         let mut dur = Metric::gauge(
-            "netstat_txq_stall_duration_seconds",
+            "openbsd_net_txq_stall_duration_seconds",
             "Seconds since the stalled queue last made progress (0 when not stalled)",
         );
         let mut cand = Metric::gauge(
-            "netstat_txq_stall_candidate_seconds",
+            "openbsd_net_txq_stall_candidate_seconds",
             "Seconds the stall conditions have held without yet meeting the hold time",
         );
         let mut inc = Metric::counter(
-            "netstat_txq_stall_incidents_total",
+            "openbsd_net_txq_stall_incidents_total",
             "Stall incidents detected since the exporter started",
         );
         let mut last = Metric::gauge(
-            "netstat_txq_stall_last_duration_seconds",
+            "openbsd_net_txq_stall_last_duration_seconds",
             "Duration of the most recently ended stall",
         );
         let mut onset = Metric::gauge(
-            "netstat_txq_stall_last_onset_timestamp_seconds",
+            "openbsd_net_txq_stall_last_onset_timestamp_seconds",
             "Unix time the queue last made progress before the most recent stall (0 if none)",
         );
         for ((iface, q), st) in &self.queues {

@@ -1,10 +1,10 @@
-# openbsd-netstat-exporter Implementation Plan
+# openbsd-network-performance-exporter Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A small Rust Prometheus exporter that reads the sysctls behind `netstat -m` (KERN_MBSTAT and KERN_POOL) on OpenBSD and exposes them on an HTTP endpoint so Prometheus can scrape mbuf/cluster-pool stats from bermuda.
 
-**Architecture:** Single static binary, no config file (CLI flags only). Reads kernel state directly via `libc::sysctl(2)` — `KERN_MBSTAT` for the summary struct and `KERN_POOL` iteration for the per-size cluster pools. Serves Prometheus text-format metrics on `127.0.0.1:9108` via `tiny_http` (no async runtime). Developed on macOS workstation under `~/dev/openbsd-netstat-exporter`; built on the target OpenBSD host (bermuda) because Rust's `x86_64-unknown-openbsd` target is Tier 3 and cross-compiling from macOS is more trouble than it's worth. OpenBSD-specific code is gated with `#[cfg(target_os = "openbsd")]` so `cargo check` still runs locally.
+**Architecture:** Single static binary, no config file (CLI flags only). Reads kernel state directly via `libc::sysctl(2)` — `KERN_MBSTAT` for the summary struct and `KERN_POOL` iteration for the per-size cluster pools. Serves Prometheus text-format metrics on `127.0.0.1:9108` via `tiny_http` (no async runtime). Developed on macOS workstation under `~/dev/openbsd-network-performance-exporter`; built on the target OpenBSD host (bermuda) because Rust's `x86_64-unknown-openbsd` target is Tier 3 and cross-compiling from macOS is more trouble than it's worth. OpenBSD-specific code is gated with `#[cfg(target_os = "openbsd")]` so `cargo check` still runs locally.
 
 **Tech Stack:**
 - Rust (stable; bermuda has `rust-1.99.1p0` from `pkg_add`)
@@ -18,11 +18,11 @@
 ## File Structure
 
 ```
-openbsd-netstat-exporter/
+openbsd-network-performance-exporter/
 ├── Cargo.toml
 ├── PLAN.md                         (this file)
 ├── README.md                       (build/deploy/scrape instructions)
-├── rc.d/netstat_exporter           (OpenBSD rc.d script)
+├── rc.d/network_performance_exporter           (OpenBSD rc.d script)
 ├── src/
 │   ├── main.rs                     (CLI parsing, HTTP server, request handler)
 │   ├── sysctl.rs                   (safe wrapper over libc::sysctl)
@@ -41,7 +41,7 @@ Each file has one responsibility: `sysctl.rs` is the only place that calls `libc
 
 - **No async.** One blocking `tiny_http` request handler is enough — Prometheus scrapes once every 15–30s.
 - **MIB constants and structs are hand-defined.** `libc`'s OpenBSD module doesn't expose `KERN_MBSTAT`, `KERN_POOL`, `struct mbstat`, or `struct kinfo_pool`. Hand-roll them with `#[repr(C)]`. Verified against `/usr/include/sys/mbuf.h` and `/usr/include/sys/pool.h` on OpenBSD 8.0.
-- **Fail-soft.** If `mbstat` read fails but `pool` enumeration succeeds, emit what you have plus a `netstat_exporter_source_up{source="mbstat"} 0` gauge. Prometheus can alert on source-down separately.
+- **Fail-soft.** If `mbstat` read fails but `pool` enumeration succeeds, emit what you have plus a `openbsd_net_exporter_source_up{source="mbstat"} 0` gauge. Prometheus can alert on source-down separately.
 - **Pool filter.** Expose only pools whose name starts with `mbufpl`, `mcl`, or equals `mbuf` — i.e., mbuf-related pools. Everything else (vnodes, pmap, etc.) is kernel internal noise.
 - **No log tail in v1.** The dhcpleased `No buffer space available` log signal is interesting but orthogonal — add in a follow-up PR if useful. Keeps v1 focused and testable.
 - **Listen address `127.0.0.1:9108` by default.** Prometheus scrape will come over the wg tunnel or via SSH tunnel — not exposed on the LAN unless the operator overrides with `--listen`. Safer default.
@@ -52,15 +52,15 @@ Each file has one responsibility: `sysctl.rs` is the only place that calls `libc
 ## Task 1: Project scaffold
 
 **Files:**
-- Create: `/Users/cjs/dev/openbsd-netstat-exporter/Cargo.toml`
-- Create: `/Users/cjs/dev/openbsd-netstat-exporter/src/main.rs`
-- Create: `/Users/cjs/dev/openbsd-netstat-exporter/.gitignore`
+- Create: `/Users/cjs/dev/openbsd-network-performance-exporter/Cargo.toml`
+- Create: `/Users/cjs/dev/openbsd-network-performance-exporter/src/main.rs`
+- Create: `/Users/cjs/dev/openbsd-network-performance-exporter/.gitignore`
 
 - [ ] **Step 1: Create Cargo.toml**
 
 ```toml
 [package]
-name = "openbsd-netstat-exporter"
+name = "openbsd-network-performance-exporter"
 version = "0.1.0"
 edition = "2021"
 
@@ -79,7 +79,7 @@ opt-level = "z"
 
 ```rust
 fn main() {
-    println!("openbsd-netstat-exporter stub");
+    println!("openbsd-network-performance-exporter stub");
 }
 ```
 
@@ -94,7 +94,7 @@ Cargo.lock
 - [ ] **Step 4: git init + first commit**
 
 ```bash
-cd /Users/cjs/dev/openbsd-netstat-exporter
+cd /Users/cjs/dev/openbsd-network-performance-exporter
 git init
 git add .
 git commit -m "scaffold: Cargo.toml, main.rs stub, .gitignore"
@@ -119,13 +119,13 @@ Expected: compiles with no errors (prints "stub" if run).
 Create `tests/format.rs`:
 
 ```rust
-use openbsd_netstat_exporter::metrics::{Metric, MetricKind, render};
+use openbsd_network_performance_exporter::metrics::{Metric, MetricKind, render};
 
 #[test]
 fn renders_gauge_with_labels() {
     let metrics = vec![
         Metric {
-            name: "netstat_mbuf_clusters_in_use".to_string(),
+            name: "openbsd_net_mbuf_clusters_in_use".to_string(),
             help: "Current mbuf clusters allocated, by size".to_string(),
             kind: MetricKind::Gauge,
             samples: vec![
@@ -135,32 +135,32 @@ fn renders_gauge_with_labels() {
         },
     ];
     let out = render(&metrics);
-    assert!(out.contains("# HELP netstat_mbuf_clusters_in_use Current mbuf clusters allocated, by size"));
-    assert!(out.contains("# TYPE netstat_mbuf_clusters_in_use gauge"));
-    assert!(out.contains(r#"netstat_mbuf_clusters_in_use{size="2048"} 42"#));
-    assert!(out.contains(r#"netstat_mbuf_clusters_in_use{size="4096"} 357"#));
+    assert!(out.contains("# HELP openbsd_net_mbuf_clusters_in_use Current mbuf clusters allocated, by size"));
+    assert!(out.contains("# TYPE openbsd_net_mbuf_clusters_in_use gauge"));
+    assert!(out.contains(r#"openbsd_net_mbuf_clusters_in_use{size="2048"} 42"#));
+    assert!(out.contains(r#"openbsd_net_mbuf_clusters_in_use{size="4096"} 357"#));
 }
 
 #[test]
 fn renders_counter_without_labels() {
     let metrics = vec![
         Metric {
-            name: "netstat_mbuf_drops_total".to_string(),
+            name: "openbsd_net_mbuf_drops_total".to_string(),
             help: "Times mbuf allocator failed".to_string(),
             kind: MetricKind::Counter,
             samples: vec![(vec![], 7.0)],
         },
     ];
     let out = render(&metrics);
-    assert!(out.contains("# TYPE netstat_mbuf_drops_total counter"));
-    assert!(out.contains("netstat_mbuf_drops_total 7"));
+    assert!(out.contains("# TYPE openbsd_net_mbuf_drops_total counter"));
+    assert!(out.contains("openbsd_net_mbuf_drops_total 7"));
 }
 ```
 
 - [ ] **Step 2: Run the test — expect compile failure**
 
 Run: `cargo test --test format`
-Expected: FAIL — `openbsd_netstat_exporter::metrics` does not exist.
+Expected: FAIL — `openbsd_network_performance_exporter::metrics` does not exist.
 
 - [ ] **Step 3: Implement src/metrics.rs**
 
@@ -230,11 +230,11 @@ pub mod metrics;
 Replace `src/main.rs`:
 
 ```rust
-use openbsd_netstat_exporter::metrics;
+use openbsd_network_performance_exporter::metrics;
 
 fn main() {
     let _ = metrics::render(&[]);
-    println!("openbsd-netstat-exporter stub");
+    println!("openbsd-network-performance-exporter stub");
 }
 ```
 
@@ -404,31 +404,31 @@ pub fn read() -> io::Result<Mbstat> {
 pub fn to_metrics(m: &Mbstat) -> Vec<Metric> {
     vec![
         Metric {
-            name: "netstat_mbuf_drops_total".to_string(),
+            name: "openbsd_net_mbuf_drops_total".to_string(),
             help: "Times the mbuf allocator failed to find space".to_string(),
             kind: MetricKind::Counter,
             samples: vec![(vec![], m.m_drops as f64)],
         },
         Metric {
-            name: "netstat_mbuf_wait_total".to_string(),
+            name: "openbsd_net_mbuf_wait_total".to_string(),
             help: "Times the mbuf allocator waited for space".to_string(),
             kind: MetricKind::Counter,
             samples: vec![(vec![], m.m_wait as f64)],
         },
         Metric {
-            name: "netstat_mbuf_drain_total".to_string(),
+            name: "openbsd_net_mbuf_drain_total".to_string(),
             help: "Times protocols were drained to reclaim mbufs".to_string(),
             kind: MetricKind::Counter,
             samples: vec![(vec![], m.m_drain as f64)],
         },
         Metric {
-            name: "netstat_mbuf_defrag_alloc_total".to_string(),
+            name: "openbsd_net_mbuf_defrag_alloc_total".to_string(),
             help: "m_defrag allocations".to_string(),
             kind: MetricKind::Counter,
             samples: vec![(vec![], m.m_defrag_alloc as f64)],
         },
         Metric {
-            name: "netstat_mbuf_pullup_alloc_total".to_string(),
+            name: "openbsd_net_mbuf_pullup_alloc_total".to_string(),
             help: "m_pullup allocations".to_string(),
             kind: MetricKind::Counter,
             samples: vec![(vec![], m.m_pullup_alloc as f64)],
@@ -450,7 +450,7 @@ pub mod sysctl;
 Append:
 
 ```rust
-use openbsd_netstat_exporter::mbstat::{to_metrics, Mbstat};
+use openbsd_network_performance_exporter::mbstat::{to_metrics, Mbstat};
 
 #[test]
 fn mbstat_converts_to_metrics() {
@@ -467,10 +467,10 @@ fn mbstat_converts_to_metrics() {
         m_pulldown_copy: 0,
     };
     let metrics = to_metrics(&fixture);
-    let rendered = openbsd_netstat_exporter::metrics::render(&metrics);
-    assert!(rendered.contains("netstat_mbuf_drops_total 5"));
-    assert!(rendered.contains("netstat_mbuf_defrag_alloc_total 2"));
-    assert!(rendered.contains("netstat_mbuf_pullup_alloc_total 1"));
+    let rendered = openbsd_network_performance_exporter::metrics::render(&metrics);
+    assert!(rendered.contains("openbsd_net_mbuf_drops_total 5"));
+    assert!(rendered.contains("openbsd_net_mbuf_defrag_alloc_total 2"));
+    assert!(rendered.contains("openbsd_net_mbuf_pullup_alloc_total 1"));
 }
 ```
 
@@ -593,19 +593,19 @@ pub fn to_metrics(pools: &[PoolInfo]) -> Vec<Metric> {
 
     vec![
         Metric {
-            name: "netstat_mbuf_pool_in_use".to_string(),
+            name: "openbsd_net_mbuf_pool_in_use".to_string(),
             help: "Current items allocated from this mbuf pool".to_string(),
             kind: MetricKind::Gauge,
             samples: nout_samples,
         },
         Metric {
-            name: "netstat_mbuf_pool_hiwat".to_string(),
+            name: "openbsd_net_mbuf_pool_hiwat".to_string(),
             help: "Peak pages allocated for this mbuf pool".to_string(),
             kind: MetricKind::Gauge,
             samples: hiwat_samples,
         },
         Metric {
-            name: "netstat_mbuf_pool_alloc_failures_total".to_string(),
+            name: "openbsd_net_mbuf_pool_alloc_failures_total".to_string(),
             help: "Failed allocation requests for this mbuf pool".to_string(),
             kind: MetricKind::Counter,
             samples: nfail_samples,
@@ -628,7 +628,7 @@ pub mod sysctl;
 Append:
 
 ```rust
-use openbsd_netstat_exporter::pool::{to_metrics as pool_to_metrics, KinfoPool, PoolInfo};
+use openbsd_network_performance_exporter::pool::{to_metrics as pool_to_metrics, KinfoPool, PoolInfo};
 
 #[test]
 fn pool_filter_and_metrics() {
@@ -649,8 +649,8 @@ fn pool_filter_and_metrics() {
         },
     ];
     let metrics = pool_to_metrics(&pools);
-    let rendered = openbsd_netstat_exporter::metrics::render(&metrics);
-    assert!(rendered.contains(r#"netstat_mbuf_pool_in_use{pool="mcl4k",size="4096"} 357"#));
+    let rendered = openbsd_network_performance_exporter::metrics::render(&metrics);
+    assert!(rendered.contains(r#"openbsd_net_mbuf_pool_in_use{pool="mcl4k",size="4096"} 357"#));
     assert!(!rendered.contains("vnodepl"));
 }
 ```
@@ -677,7 +677,7 @@ git commit -m "pool: KERN_POOL enumeration, mbuf-pool filter, metric conversion"
 - [ ] **Step 1: Replace src/main.rs**
 
 ```rust
-use openbsd_netstat_exporter::{mbstat, metrics, pool};
+use openbsd_network_performance_exporter::{mbstat, metrics, pool};
 use std::io::Read;
 use tiny_http::{Method, Response, Server};
 
@@ -690,7 +690,7 @@ fn parse_args() -> String {
                 listen = args.next().expect("--listen requires a value");
             }
             "-h" | "--help" => {
-                eprintln!("usage: openbsd-netstat-exporter [--listen HOST:PORT]");
+                eprintln!("usage: openbsd-network-performance-exporter [--listen HOST:PORT]");
                 std::process::exit(0);
             }
             other => {
@@ -723,7 +723,7 @@ fn collect_metrics() -> (String, bool) {
     }
 
     all.push(metrics::Metric {
-        name: "netstat_exporter_up".to_string(),
+        name: "openbsd_net_exporter_up".to_string(),
         help: "1 if all sources were read successfully, 0 otherwise".to_string(),
         kind: metrics::MetricKind::Gauge,
         samples: vec![(vec![], if all_ok { 1.0 } else { 0.0 })],
@@ -762,7 +762,7 @@ fn main() {
 - [ ] **Step 2: Build locally**
 
 Run: `cargo build --release`
-Expected: builds; `target/release/openbsd-netstat-exporter` exists. On macOS, running it will hit the `Unsupported` stub paths for both sources, so `/metrics` will return just `netstat_exporter_up 0` — that's the expected cross-platform behavior.
+Expected: builds; `target/release/openbsd-network-performance-exporter` exists. On macOS, running it will hit the `Unsupported` stub paths for both sources, so `/metrics` will return just `openbsd_net_exporter_up 0` — that's the expected cross-platform behavior.
 
 - [ ] **Step 3: Smoke-test locally on macOS**
 
@@ -776,9 +776,9 @@ kill %1
 
 Expected output includes:
 ```
-# HELP netstat_exporter_up 1 if all sources were read successfully, 0 otherwise
-# TYPE netstat_exporter_up gauge
-netstat_exporter_up 0
+# HELP openbsd_net_exporter_up 1 if all sources were read successfully, 0 otherwise
+# TYPE openbsd_net_exporter_up gauge
+openbsd_net_exporter_up 0
 ```
 
 - [ ] **Step 4: Commit**
@@ -793,19 +793,19 @@ git commit -m "main: HTTP server exposing /metrics on 127.0.0.1:9108"
 ## Task 7: Deployment artifacts (rc.d + README)
 
 **Files:**
-- Create: `rc.d/netstat_exporter`
+- Create: `rc.d/network_performance_exporter`
 - Create: `README.md`
 
-- [ ] **Step 1: Create rc.d/netstat_exporter**
+- [ ] **Step 1: Create rc.d/network_performance_exporter**
 
 ```sh
 #!/bin/ksh
 #
-# $OpenBSD netstat_exporter rc.d script
+# $OpenBSD network_performance_exporter rc.d script
 
-daemon="/usr/local/sbin/netstat_exporter"
+daemon="/usr/local/sbin/network_performance_exporter"
 daemon_flags="--listen 127.0.0.1:9108"
-daemon_user="_netstat_exporter"
+daemon_user="_network_performance_exporter"
 
 . /etc/rc.d/rc.subr
 
@@ -818,37 +818,37 @@ rc_cmd $1
 - [ ] **Step 2: Create README.md**
 
 ````markdown
-# openbsd-netstat-exporter
+# openbsd-network-performance-exporter
 
 Prometheus exporter for OpenBSD mbuf and pool statistics (the data behind `netstat -m`).
 
 ## Metrics
 
-- `netstat_mbuf_drops_total` — kernel mbuf allocation failures
-- `netstat_mbuf_wait_total` — times the allocator waited
-- `netstat_mbuf_drain_total` — protocol drains
-- `netstat_mbuf_defrag_alloc_total` — m_defrag allocations
-- `netstat_mbuf_pullup_alloc_total` — m_pullup allocations
-- `netstat_mbuf_pool_in_use{pool,size}` — current items per mbuf pool
-- `netstat_mbuf_pool_hiwat{pool,size}` — peak for pool
-- `netstat_mbuf_pool_alloc_failures_total{pool}` — failed alloc requests
-- `netstat_exporter_up` — 1 if all sources read OK
+- `openbsd_net_mbuf_drops_total` — kernel mbuf allocation failures
+- `openbsd_net_mbuf_wait_total` — times the allocator waited
+- `openbsd_net_mbuf_drain_total` — protocol drains
+- `openbsd_net_mbuf_defrag_alloc_total` — m_defrag allocations
+- `openbsd_net_mbuf_pullup_alloc_total` — m_pullup allocations
+- `openbsd_net_mbuf_pool_in_use{pool,size}` — current items per mbuf pool
+- `openbsd_net_mbuf_pool_hiwat{pool,size}` — peak for pool
+- `openbsd_net_mbuf_pool_alloc_failures_total{pool}` — failed alloc requests
+- `openbsd_net_exporter_up` — 1 if all sources read OK
 
 ## Build (on target OpenBSD host)
 
 ```
 pkg_add rust
 cargo build --release
-install -o root -g wheel -m 755 target/release/openbsd-netstat-exporter /usr/local/sbin/netstat_exporter
+install -o root -g wheel -m 755 target/release/openbsd-network-performance-exporter /usr/local/sbin/network_performance_exporter
 ```
 
 ## Install service
 
 ```
-useradd -r 100..200 -d /var/empty -s /sbin/nologin _netstat_exporter
-install -o root -g wheel -m 755 rc.d/netstat_exporter /etc/rc.d/netstat_exporter
-rcctl enable netstat_exporter
-rcctl start netstat_exporter
+useradd -r 100..200 -d /var/empty -s /sbin/nologin _network_performance_exporter
+install -o root -g wheel -m 755 rc.d/network_performance_exporter /etc/rc.d/network_performance_exporter
+rcctl enable network_performance_exporter
+rcctl start network_performance_exporter
 ```
 
 ## Verify
@@ -866,13 +866,13 @@ curl -s http://127.0.0.1:9108/metrics | head
 ```
 
 (Exporter binds to 127.0.0.1 by default. For remote scrape, set `--listen 10.50.0.254:9108` in `/etc/rc.conf.local`:
-`netstat_exporter_flags="--listen 10.50.0.254:9108"` — and add a pf rule to restrict access.)
+`network_performance_exporter_flags="--listen 10.50.0.254:9108"` — and add a pf rule to restrict access.)
 ````
 
 - [ ] **Step 3: Commit**
 
 ```bash
-git add rc.d/netstat_exporter README.md
+git add rc.d/network_performance_exporter README.md
 git commit -m "deploy: rc.d script and README"
 ```
 
@@ -892,32 +892,32 @@ Expected: `rustc 1.99.1` or newer, cargo similar.
 Run:
 ```
 rsync -av --delete --exclude target --exclude Cargo.lock \
-  /Users/cjs/dev/openbsd-netstat-exporter/ \
-  10.50.0.254:/home/cjs/openbsd-netstat-exporter/
+  /Users/cjs/dev/openbsd-network-performance-exporter/ \
+  10.50.0.254:/home/cjs/openbsd-network-performance-exporter/
 ```
 
 - [ ] **Step 3: Build on bermuda**
 
-Run: `ssh 10.50.0.254 'cd /home/cjs/openbsd-netstat-exporter && cargo build --release 2>&1 | tail -20'`
-Expected: builds cleanly; `target/release/openbsd-netstat-exporter` exists.
+Run: `ssh 10.50.0.254 'cd /home/cjs/openbsd-network-performance-exporter && cargo build --release 2>&1 | tail -20'`
+Expected: builds cleanly; `target/release/openbsd-network-performance-exporter` exists.
 
 - [ ] **Step 4: Smoke-test the binary against the live kernel**
 
 Run:
 ```
-ssh 10.50.0.254 'cd /home/cjs/openbsd-netstat-exporter && ./target/release/openbsd-netstat-exporter --listen 127.0.0.1:19108 &
+ssh 10.50.0.254 'cd /home/cjs/openbsd-network-performance-exporter && ./target/release/openbsd-network-performance-exporter --listen 127.0.0.1:19108 &
 sleep 1
 curl -s http://127.0.0.1:19108/metrics | head -40
-pkill -f openbsd-netstat-exporter'
+pkill -f openbsd-network-performance-exporter'
 ```
-Expected: real values from the live kernel — `netstat_mbuf_pool_in_use{pool="mcl4k",size="4096"}` should show the same number as the `/4096 byte clusters in use` row in `netstat -m`.
+Expected: real values from the live kernel — `openbsd_net_mbuf_pool_in_use{pool="mcl4k",size="4096"}` should show the same number as the `/4096 byte clusters in use` row in `netstat -m`.
 
 - [ ] **Step 5: Cross-check against `netstat -m`**
 
 Run on bermuda:
 ```
 netstat -m | grep -E 'in use'
-curl -s http://127.0.0.1:19108/metrics | grep netstat_mbuf_pool_in_use
+curl -s http://127.0.0.1:19108/metrics | grep openbsd_net_mbuf_pool_in_use
 ```
 Expected: values match row-for-row. If they don't, STOP — debug before installing.
 
@@ -926,9 +926,9 @@ Expected: values match row-for-row. If they don't, STOP — debug before install
 Run:
 ```
 ssh 10.50.0.254 'doas sh -c "
-useradd -r 800..899 -d /var/empty -s /sbin/nologin _netstat_exporter
-install -o root -g wheel -m 755 /home/cjs/openbsd-netstat-exporter/target/release/openbsd-netstat-exporter /usr/local/sbin/netstat_exporter
-install -o root -g wheel -m 755 /home/cjs/openbsd-netstat-exporter/rc.d/netstat_exporter /etc/rc.d/netstat_exporter
+useradd -r 800..899 -d /var/empty -s /sbin/nologin _network_performance_exporter
+install -o root -g wheel -m 755 /home/cjs/openbsd-network-performance-exporter/target/release/openbsd-network-performance-exporter /usr/local/sbin/network_performance_exporter
+install -o root -g wheel -m 755 /home/cjs/openbsd-network-performance-exporter/rc.d/network_performance_exporter /etc/rc.d/network_performance_exporter
 "'
 ```
 
@@ -936,9 +936,9 @@ install -o root -g wheel -m 755 /home/cjs/openbsd-netstat-exporter/rc.d/netstat_
 
 Run:
 ```
-ssh 10.50.0.254 'doas rcctl enable netstat_exporter && doas rcctl start netstat_exporter && doas rcctl check netstat_exporter'
+ssh 10.50.0.254 'doas rcctl enable network_performance_exporter && doas rcctl start network_performance_exporter && doas rcctl check network_performance_exporter'
 ```
-Expected: `netstat_exporter(ok)`.
+Expected: `network_performance_exporter(ok)`.
 
 - [ ] **Step 8: Verify /metrics endpoint**
 
@@ -953,7 +953,7 @@ Mirrors how `pf_exporter` is already exposed on `:9107` — LAN bind + pf rule r
 
 - [ ] **Step 1: Edit `/etc/rc.conf.local` on bermuda**
 
-Add: `netstat_exporter_flags="--listen 10.50.0.254:9108"`
+Add: `network_performance_exporter_flags="--listen 10.50.0.254:9108"`
 
 - [ ] **Step 2: Add pf rule next to the existing exporter rules**
 
@@ -964,7 +964,7 @@ pass in quick on ix1 proto tcp from ix1:network to (ix1) port 9107 keep state
 ```
 Add immediately after:
 ```
-# Allow traffic to the openbsd-netstat-exporter endpoint
+# Allow traffic to the openbsd-network-performance-exporter endpoint
 pass in quick on ix1 proto tcp from ix1:network to (ix1) port 9108 keep state
 ```
 
@@ -972,7 +972,7 @@ pass in quick on ix1 proto tcp from ix1:network to (ix1) port 9108 keep state
 
 ```
 doas pfctl -nf /etc/pf.conf && doas pfctl -f /etc/pf.conf
-doas rcctl restart netstat_exporter
+doas rcctl restart network_performance_exporter
 ```
 
 - [ ] **Step 4: Verify from k8s or another LAN host**
@@ -1056,9 +1056,9 @@ The dashboard is a `GrafanaDashboard` CR managed by grafana-operator. Its `spec.
 
 | Panel title | Query | Panel type | Thresholds |
 |---|---|---|---|
-| Mbuf cluster pool utilization | `netstat_mbuf_pool_in_use{instance="bermuda"} / ignoring(size) group_left() netstat_mbuf_pool_hiwat{instance="bermuda"}` by `pool` | timeseries, stacked=false | yellow at 0.7, red at 0.9 (horizontal threshold lines rendered on chart) |
-| Mbuf allocator drops / failures | `rate(netstat_mbuf_drops_total{instance="bermuda"}[5m])` + `sum by (pool) (rate(netstat_mbuf_pool_alloc_failures_total{instance="bermuda"}[5m]))` | timeseries | red at any value > 0 (threshold line at 0.0001 so any non-zero crosses it) |
-| Exporter up | `netstat_exporter_up{instance="bermuda"}` | stat | green at 1, red at 0 |
+| Mbuf cluster pool utilization | `openbsd_net_mbuf_pool_in_use{instance="bermuda"} / ignoring(size) group_left() openbsd_net_mbuf_pool_hiwat{instance="bermuda"}` by `pool` | timeseries, stacked=false | yellow at 0.7, red at 0.9 (horizontal threshold lines rendered on chart) |
+| Mbuf allocator drops / failures | `rate(openbsd_net_mbuf_drops_total{instance="bermuda"}[5m])` + `sum by (pool) (rate(openbsd_net_mbuf_pool_alloc_failures_total{instance="bermuda"}[5m]))` | timeseries | red at any value > 0 (threshold line at 0.0001 so any non-zero crosses it) |
+| Exporter up | `openbsd_net_exporter_up{instance="bermuda"}` | stat | green at 1, red at 0 |
 
 Danger/warning threshold lines on timeseries panels are done via `fieldConfig.defaults.custom.thresholdsStyle.mode = "line"` and populated `fieldConfig.defaults.thresholds.steps`. The existing dashboard already uses this pattern — grep the current JSON for `"thresholdsStyle"` to find a reference panel to copy.
 
@@ -1091,7 +1091,7 @@ Panel bodies (replace `UID` with the Prometheus datasource uid from an existing 
   "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
   "gridPos": {"h": 8, "w": 12, "x": 0, "y": PLACE_BELOW},
   "targets": [{
-    "expr": "netstat_mbuf_pool_in_use{instance=\"bermuda\"} / ignoring(size) group_left() netstat_mbuf_pool_hiwat{instance=\"bermuda\"}",
+    "expr": "openbsd_net_mbuf_pool_in_use{instance=\"bermuda\"} / ignoring(size) group_left() openbsd_net_mbuf_pool_hiwat{instance=\"bermuda\"}",
     "legendFormat": "{{pool}} ({{size}}B)",
     "refId": "A"
   }],
@@ -1124,12 +1124,12 @@ Panel bodies (replace `UID` with the Prometheus datasource uid from an existing 
   "gridPos": {"h": 8, "w": 12, "x": 12, "y": PLACE_BELOW},
   "targets": [
     {
-      "expr": "rate(netstat_mbuf_drops_total{instance=\"bermuda\"}[5m])",
+      "expr": "rate(openbsd_net_mbuf_drops_total{instance=\"bermuda\"}[5m])",
       "legendFormat": "mbuf drops",
       "refId": "A"
     },
     {
-      "expr": "sum by (pool) (rate(netstat_mbuf_pool_alloc_failures_total{instance=\"bermuda\"}[5m]))",
+      "expr": "sum by (pool) (rate(openbsd_net_mbuf_pool_alloc_failures_total{instance=\"bermuda\"}[5m]))",
       "legendFormat": "pool fail: {{pool}}",
       "refId": "B"
     }
@@ -1154,11 +1154,11 @@ Panel bodies (replace `UID` with the Prometheus datasource uid from an existing 
 {
   "id": NEW_ID_3,
   "type": "stat",
-  "title": "netstat-exporter up",
+  "title": "network-performance-exporter up",
   "datasource": {"type": "prometheus", "uid": "PBFA97CFB590B2093"},
   "gridPos": {"h": 4, "w": 6, "x": 0, "y": PLACE_BELOW_PLUS_8},
   "targets": [{
-    "expr": "netstat_exporter_up{instance=\"bermuda\"}",
+    "expr": "openbsd_net_exporter_up{instance=\"bermuda\"}",
     "refId": "A"
   }],
   "fieldConfig": {

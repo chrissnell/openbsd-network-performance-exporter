@@ -49,7 +49,7 @@ pub fn split_source(name: &str) -> (&str, Option<&str>) {
 /// devices get an `interface` label matching the kstat queue metrics.
 pub fn to_metrics(intrs: &[Intr], netifs: &BTreeSet<String>) -> Vec<Metric> {
     let mut m = Metric::counter(
-        "netstat_intr_total",
+        "openbsd_net_intr_total",
         "Interrupts serviced per source since boot (kern.intrcnt). source is the vmstat -i name without the irqN/ prefix; queue is set for per-queue MSI-X vectors",
     );
     for i in intrs {

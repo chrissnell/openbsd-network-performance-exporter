@@ -55,15 +55,15 @@ impl Tracker {
 
     pub fn metrics(&self) -> Vec<Metric> {
         let mut lt = Metric::counter(
-            "netstat_iface_link_transitions_total",
+            "openbsd_net_iface_link_transitions_total",
             "Link state changes seen on the routing socket since exporter start",
         );
         let mut rt = Metric::counter(
-            "netstat_iface_running_transitions_total",
+            "openbsd_net_iface_running_transitions_total",
             "IFF_RUNNING changes (driver stop/init, e.g. interface resets) since exporter start",
         );
         let mut ts = Metric::gauge(
-            "netstat_iface_last_transition_timestamp_seconds",
+            "openbsd_net_iface_last_transition_timestamp_seconds",
             "Unix time of the last link or running transition seen (0 if none)",
         );
         for (n, t) in &self.by_name {
@@ -77,7 +77,7 @@ impl Tracker {
             rt,
             ts,
             Metric::counter(
-                "netstat_iface_watch_overflows_total",
+                "openbsd_net_iface_watch_overflows_total",
                 "Routing socket overflows (ENOBUFS); transitions may have been missed, state was resynced",
             )
             .with(&[], self.overflows as f64),

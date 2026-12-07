@@ -1,7 +1,7 @@
 //! Converts interface kstat records into metrics:
-//!   ifq software queues   (<if>:0:txq:<q>, <if>:0:rxq:<q>)      -> netstat_ifq_{tx,rx}_*
-//!   driver queues         (<if>:0:<drv>-txq:<q>, <drv>-rxq)      -> netstat_nic_{txq,rxq}_*
-//!   driver hw statistics  (<if>:0:<drv>-stats:0)                 -> netstat_nic_hw_*
+//!   ifq software queues   (<if>:0:txq:<q>, <if>:0:rxq:<q>)      -> openbsd_net_ifq_{tx,rx}_*
+//!   driver queues         (<if>:0:<drv>-txq:<q>, <drv>-rxq)      -> openbsd_net_nic_{txq,rxq}_*
+//!   driver hw statistics  (<if>:0:<drv>-stats:0)                 -> openbsd_net_nic_hw_*
 //! Metric names come from the kernel's kv keys so other drivers work unchanged.
 
 use crate::kstat::{KvValue, Record};
@@ -83,10 +83,10 @@ pub fn to_metrics(records: &[Record]) -> Vec<Metric> {
             match class {
                 Class::SoftTx | Class::SoftRx | Class::DrvTx | Class::DrvRx => {
                     let prefix = match class {
-                        Class::SoftTx => "netstat_ifq_tx_",
-                        Class::SoftRx => "netstat_ifq_rx_",
-                        Class::DrvTx => "netstat_nic_txq_",
-                        _ => "netstat_nic_rxq_",
+                        Class::SoftTx => "openbsd_net_ifq_tx_",
+                        Class::SoftRx => "openbsd_net_ifq_rx_",
+                        Class::DrvTx => "openbsd_net_nic_txq_",
+                        _ => "openbsd_net_nic_rxq_",
                     };
                     let name = format!("{}{}{}", prefix, sanitize(&kv.key), suffix);
                     let help = help_for(class, &kv.key);
@@ -112,12 +112,12 @@ pub fn to_metrics(records: &[Record]) -> Vec<Metric> {
                     };
                     let (name, help) = if is_counter {
                         (
-                            "netstat_nic_hw_stat_total",
+                            "openbsd_net_nic_hw_stat_total",
                             "NIC hardware counter from the driver's <drv>-stats kstat; stat is the sanitized kstat key",
                         )
                     } else {
                         (
-                            "netstat_nic_hw_value",
+                            "openbsd_net_nic_hw_value",
                             "NIC hardware non-counter value from the driver's <drv>-stats kstat",
                         )
                     };

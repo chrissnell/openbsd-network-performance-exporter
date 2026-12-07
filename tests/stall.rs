@@ -1,9 +1,9 @@
 mod common;
 
 use common::*;
-use openbsd_netstat_exporter::kstat::Record;
-use openbsd_netstat_exporter::metrics::render;
-use openbsd_netstat_exporter::stall::{samples_from_records, Config, Detector, Event};
+use openbsd_network_performance_exporter::kstat::Record;
+use openbsd_network_performance_exporter::metrics::render;
+use openbsd_network_performance_exporter::stall::{samples_from_records, Config, Detector, Event};
 
 fn cfg() -> Config {
     Config {
@@ -72,9 +72,9 @@ fn detects_stall_after_hold_time_with_oactive_false() {
     }
     assert!(d.is_active("ix0", 2));
     let out = render(&d.metrics());
-    assert!(out.contains(r#"netstat_txq_stall_active{interface="ix0",queue="2"} 1"#));
-    assert!(out.contains(r#"netstat_txq_stall_incidents_total{interface="ix0",queue="2"} 1"#));
-    assert!(out.contains(r#"netstat_txq_stall_duration_seconds{interface="ix0",queue="2"} 45"#));
+    assert!(out.contains(r#"openbsd_net_txq_stall_active{interface="ix0",queue="2"} 1"#));
+    assert!(out.contains(r#"openbsd_net_txq_stall_incidents_total{interface="ix0",queue="2"} 1"#));
+    assert!(out.contains(r#"openbsd_net_txq_stall_duration_seconds{interface="ix0",queue="2"} 45"#));
 
     // Only one onset per incident.
     assert!(run_stalled(&mut d, &mut q, 55.0, 120.0).is_empty());
@@ -88,7 +88,7 @@ fn detects_stall_after_hold_time_with_oactive_false() {
     q.qlen = 255;
     let ev = run_stalled(&mut d, &mut q, 130.0, 180.0);
     assert_eq!(ev.iter().filter(|e| matches!(e, Event::Onset { .. })).count(), 1);
-    assert!(render(&d.metrics()).contains(r#"netstat_txq_stall_incidents_total{interface="ix0",queue="2"} 2"#));
+    assert!(render(&d.metrics()).contains(r#"openbsd_net_txq_stall_incidents_total{interface="ix0",queue="2"} 2"#));
 }
 
 #[test]
@@ -203,6 +203,6 @@ fn queues_are_discovered_dynamically_and_independently() {
         assert!(!d.is_active("ix0", q));
     }
     let out = render(&d.metrics());
-    assert!(out.contains(r#"netstat_txq_stall_active{interface="ix1",queue="1"} 0"#));
-    assert_eq!(out.matches("netstat_txq_stall_active{").count(), 8);
+    assert!(out.contains(r#"openbsd_net_txq_stall_active{interface="ix1",queue="1"} 0"#));
+    assert_eq!(out.matches("openbsd_net_txq_stall_active{").count(), 8);
 }

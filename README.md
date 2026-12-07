@@ -1,4 +1,4 @@
-# openbsd-netstat-exporter
+# openbsd-network-performance-exporter
 
 Prometheus exporter for OpenBSD network-stack diagnostics: per-queue transmit
 and receive statistics, NIC hardware counters, interrupts, per-core CPU,
@@ -25,7 +25,7 @@ return the latest snapshot, so scrape timing does not affect sampling and
 the stall detector runs even when nothing is scraping. Queue kstats are read
 first in each cycle, with interrupts right after, so the two stay close in
 time. Each collector runs independently. A failing collector drops its own
-metrics and sets `netstat_exporter_collector_up{collector}` to 0. The others
+metrics and sets `openbsd_net_exporter_collector_up{collector}` to 0. The others
 keep working.
 
 Measured cost on bermuda (i5-3570, 2× ix, 11 interfaces): about 25 ms of CPU
@@ -33,7 +33,7 @@ per 5s fast cycle, most of it in the SIOCGIFMEDIA ioctls.
 
 ### Privileges
 
-The daemon runs as `_netstat_exporter`. `/dev/kstat` (0640 root:wheel) and
+The daemon runs as `_network_performance_exporter`. `/dev/kstat` (0640 root:wheel) and
 `/dev/pf` (0600) are opened **read-only by rc.d as root** and inherited as fds
 3 and 4 (`--kstat-fd 3 --pf-fd 4`). This is the same approach pf_exporter
 uses. Both descriptors are close-on-exec. kstat ioctls and the pf
@@ -58,16 +58,16 @@ on every interface; `<drv>-txq`/`-rxq`/`-stats` for drivers that have them).
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `netstat_ifq_tx_packets_total`, `_bytes_total`, `_qdrops_total`, `_errors_total` | counter | interface, queue | `<if>:0:txq:<q>` (ifq.c). packets/bytes count at **enqueue** (accepted into the queue); rejected packets count as qdrops |
-| `netstat_ifq_tx_qlen`, `netstat_ifq_tx_maxqlen` | gauge (packets) | interface, queue | txq |
-| `netstat_ifq_tx_oactive` | gauge 0/1 | interface, queue | txq (BOOL) |
-| `netstat_ifq_tx_oactives_total` | counter (kernel COUNTER32) | interface, queue | txq |
-| `netstat_ifq_rx_{packets,bytes,fdrops,qdrops,errors,enqueues,dequeues}_total` | counter | interface, queue | `<if>:0:rxq:<q>` (ifiq) |
-| `netstat_ifq_rx_qlen` | gauge | interface, queue | rxq |
-| `netstat_nic_txq_{packets,bytes}_total` | counter | interface, queue, driver | `<if>:0:ix-txq:<q>`: NIC per-queue hardware registers QPTC/QBTC, accumulated by ix every 1s (packets actually transmitted) |
-| `netstat_nic_rxq_{packets,bytes,qdrops}_total` | counter | interface, queue, driver | `<if>:0:ix-rxq:<q>` |
-| `netstat_nic_hw_stat_total` | counter | interface, driver, stat, unit | `<if>:0:ix-stats:0` (every key) |
-| `netstat_nic_hw_value` | gauge | interface, driver, stat, unit | non-counter keys in `<drv>-stats` |
+| `openbsd_net_ifq_tx_packets_total`, `_bytes_total`, `_qdrops_total`, `_errors_total` | counter | interface, queue | `<if>:0:txq:<q>` (ifq.c). packets/bytes count at **enqueue** (accepted into the queue); rejected packets count as qdrops |
+| `openbsd_net_ifq_tx_qlen`, `openbsd_net_ifq_tx_maxqlen` | gauge (packets) | interface, queue | txq |
+| `openbsd_net_ifq_tx_oactive` | gauge 0/1 | interface, queue | txq (BOOL) |
+| `openbsd_net_ifq_tx_oactives_total` | counter (kernel COUNTER32) | interface, queue | txq |
+| `openbsd_net_ifq_rx_{packets,bytes,fdrops,qdrops,errors,enqueues,dequeues}_total` | counter | interface, queue | `<if>:0:rxq:<q>` (ifiq) |
+| `openbsd_net_ifq_rx_qlen` | gauge | interface, queue | rxq |
+| `openbsd_net_nic_txq_{packets,bytes}_total` | counter | interface, queue, driver | `<if>:0:ix-txq:<q>`: NIC per-queue hardware registers QPTC/QBTC, accumulated by ix every 1s (packets actually transmitted) |
+| `openbsd_net_nic_rxq_{packets,bytes,qdrops}_total` | counter | interface, queue, driver | `<if>:0:ix-rxq:<q>` |
+| `openbsd_net_nic_hw_stat_total` | counter | interface, driver, stat, unit | `<if>:0:ix-stats:0` (every key) |
+| `openbsd_net_nic_hw_value` | gauge | interface, driver, stat, unit | non-counter keys in `<drv>-stats` |
 
 `stat` is the sanitized kstat key (`crc errs` becomes `crc_errs`,
 `rx 1024-maxB` becomes `rx_1024_maxb`). `unit` is `packets`, `bytes`, or
@@ -78,7 +78,7 @@ units (for example, `tx good` exists in packets and in bytes).
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `netstat_intr_total` | counter | source, irq, device, interface, queue | kern.intrcnt (cnt/name/vector) |
+| `openbsd_net_intr_total` | counter | source, irq, device, interface, queue | kern.intrcnt (cnt/name/vector) |
 
 `source` is the vmstat -i name without the `irqN/` prefix (`ix0:2`).
 `queue` is set for per-queue MSI-X vectors and empty for the link vector.
@@ -90,13 +90,13 @@ not prove that TX completion is running.
 
 | Metric | Type | Labels | Source / units |
 |---|---|---|---|
-| `netstat_cpu_seconds_total` | counter | cpu, mode (user, nice, system, spin, interrupt, idle) | kern.cpustats.N; **ticks ÷ stathz → seconds** |
-| `netstat_cpu_online` | gauge | cpu | CPUSTATS_ONLINE flag |
-| `netstat_cpu_stathz` | gauge | | kern.clockrate (conversion factor) |
-| `netstat_system_load_average` | gauge | period | vm.loadavg (fixpt ÷ fscale) |
-| `netstat_system_boot_time_seconds`, `netstat_system_uptime_seconds` | gauge | | kern.boottime |
-| `netstat_system_kernel_info` | gauge = 1 | release, config, build, build_date, version | kern.osrelease, kern.version |
-| `netstat_system_cpus` | gauge | kind (configured, found, online) | hw.ncpu, hw.ncpufound, hw.ncpuonline |
+| `openbsd_net_cpu_seconds_total` | counter | cpu, mode (user, nice, system, spin, interrupt, idle) | kern.cpustats.N; **ticks ÷ stathz → seconds** |
+| `openbsd_net_cpu_online` | gauge | cpu | CPUSTATS_ONLINE flag |
+| `openbsd_net_cpu_stathz` | gauge | | kern.clockrate (conversion factor) |
+| `openbsd_net_system_load_average` | gauge | period | vm.loadavg (fixpt ÷ fscale) |
+| `openbsd_net_system_boot_time_seconds`, `openbsd_net_system_uptime_seconds` | gauge | | kern.boottime |
+| `openbsd_net_system_kernel_info` | gauge = 1 | release, config, build, build_date, version | kern.osrelease, kern.version |
+| `openbsd_net_system_cpus` | gauge | kind (configured, found, online) | hw.ncpu, hw.ncpufound, hw.ncpuonline |
 
 System-wide CPU is `avg by (mode)` over the per-CPU series.
 
@@ -108,29 +108,29 @@ duplicated.
 
 | Metric | Type | Source |
 |---|---|---|
-| `netstat_iface_{rx,tx}_{packets,bytes,errors,drops,multicast}_total`, `netstat_iface_collisions_total`, `netstat_iface_rx_noproto_total` | counter | if_data |
-| `netstat_iface_admin_up`, `netstat_iface_running` | gauge | IFF_UP, IFF_RUNNING |
-| `netstat_iface_link_state` (raw), `netstat_iface_link_up` | gauge | ifi_link_state |
-| `netstat_iface_mtu_bytes`, `netstat_iface_speed_bits_per_second` | gauge | ifi_mtu, ifi_baudrate |
-| `netstat_iface_lro_enabled` | gauge | IFXF_LRO via SIOCGIFXFLAGS (iflist leaves ifm_xflags zero) |
-| `netstat_iface_last_change_timestamp_seconds` | gauge | ifi_lastchange |
-| `netstat_iface_media_active`, `netstat_iface_media_full_duplex` | gauge | SIOCGIFMEDIA |
-| `netstat_iface_flowcontrol_{rx,tx}_pause` | gauge | IFM_ETH_RXPAUSE / IFM_ETH_TXPAUSE in active media |
-| `netstat_iface_link_transitions_total`, `netstat_iface_running_transitions_total` | counter | routing socket RTM_IFINFO, counted by the exporter |
-| `netstat_iface_last_transition_timestamp_seconds` | gauge | time the routing message was received |
-| `netstat_iface_watch_overflows_total` | counter | routing socket ENOBUFS (state is resynced) |
+| `openbsd_net_iface_{rx,tx}_{packets,bytes,errors,drops,multicast}_total`, `openbsd_net_iface_collisions_total`, `openbsd_net_iface_rx_noproto_total` | counter | if_data |
+| `openbsd_net_iface_admin_up`, `openbsd_net_iface_running` | gauge | IFF_UP, IFF_RUNNING |
+| `openbsd_net_iface_link_state` (raw), `openbsd_net_iface_link_up` | gauge | ifi_link_state |
+| `openbsd_net_iface_mtu_bytes`, `openbsd_net_iface_speed_bits_per_second` | gauge | ifi_mtu, ifi_baudrate |
+| `openbsd_net_iface_lro_enabled` | gauge | IFXF_LRO via SIOCGIFXFLAGS (iflist leaves ifm_xflags zero) |
+| `openbsd_net_iface_last_change_timestamp_seconds` | gauge | ifi_lastchange |
+| `openbsd_net_iface_media_active`, `openbsd_net_iface_media_full_duplex` | gauge | SIOCGIFMEDIA |
+| `openbsd_net_iface_flowcontrol_{rx,tx}_pause` | gauge | IFM_ETH_RXPAUSE / IFM_ETH_TXPAUSE in active media |
+| `openbsd_net_iface_link_transitions_total`, `openbsd_net_iface_running_transitions_total` | counter | routing socket RTM_IFINFO, counted by the exporter |
+| `openbsd_net_iface_last_transition_timestamp_seconds` | gauge | time the routing message was received |
+| `openbsd_net_iface_watch_overflows_total` | counter | routing socket ENOBUFS (state is resynced) |
 
 ### Network memory (`netstat -m`)
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `netstat_mbufs_in_use` | gauge | | sum of m_mtypes, excluding free (same as netstat) |
-| `netstat_mbuf_type_in_use` | gauge | type | mbstat.m_mtypes[MT_*] |
-| `netstat_mbuf_drops_total` (denied), `netstat_mbuf_wait_total` (delayed), `netstat_mbuf_drain_total` | counter | | mbstat |
-| `netstat_mbuf_{defrag,prepend,pullup,pulldown}_alloc_total`, `netstat_mbuf_{pullup,pulldown}_copy_total` | counter | | mbstat |
-| `netstat_mbuf_pool_in_use`, `_peak_items`, `_hardlimit`, `_pages`, `_memory_bytes`, `_items_per_page`, `_hiwat` (pages) | gauge | pool, size | kinfo_pool (mbufpl, mcl*) |
-| `netstat_mbuf_pool_gets_total`, `_puts_total`, `_alloc_failures_total` | counter | pool[, size] | kinfo_pool |
-| `netstat_mbuf_network_memory_bytes` | gauge | kind (current, peak, max) | same formula as netstat -m; max = kern.maxclusters × MCLBYTES |
+| `openbsd_net_mbufs_in_use` | gauge | | sum of m_mtypes, excluding free (same as netstat) |
+| `openbsd_net_mbuf_type_in_use` | gauge | type | mbstat.m_mtypes[MT_*] |
+| `openbsd_net_mbuf_drops_total` (denied), `openbsd_net_mbuf_wait_total` (delayed), `openbsd_net_mbuf_drain_total` | counter | | mbstat |
+| `openbsd_net_mbuf_{defrag,prepend,pullup,pulldown}_alloc_total`, `openbsd_net_mbuf_{pullup,pulldown}_copy_total` | counter | | mbstat |
+| `openbsd_net_mbuf_pool_in_use`, `_peak_items`, `_hardlimit`, `_pages`, `_memory_bytes`, `_items_per_page`, `_hiwat` (pages) | gauge | pool, size | kinfo_pool (mbufpl, mcl*) |
+| `openbsd_net_mbuf_pool_gets_total`, `_puts_total`, `_alloc_failures_total` | counter | pool[, size] | kinfo_pool |
+| `openbsd_net_mbuf_network_memory_bytes` | gauge | kind (current, peak, max) | same formula as netstat -m; max = kern.maxclusters × MCLBYTES |
 
 ### pf
 
@@ -140,18 +140,18 @@ them. It adds:
 
 | Metric | Type | Labels | Source |
 |---|---|---|---|
-| `netstat_pf_reason_total` | counter | reason (match, memory, congestion, state-insert, state-limit, …) | pf_status.counters |
-| `netstat_pf_limit_counter_total` | counter | counter | pf_status.lcounters |
-| `netstat_pf_src_node_ops_total`, `netstat_pf_fragment_ops_total` | counter | op | scounters, ncounters |
-| `netstat_pf_limit` | gauge | limit (states, src-nodes, frags, tables, table-entries, pktdelay-pkts, anchors) | DIOCGETLIMIT (`pfctl -sm`) |
-| `netstat_pf_states_halfopen`, `_src_nodes`, `_fragments`, `_syncookies_active`, `_running` | gauge | | pf_status |
+| `openbsd_net_pf_reason_total` | counter | reason (match, memory, congestion, state-insert, state-limit, …) | pf_status.counters |
+| `openbsd_net_pf_limit_counter_total` | counter | counter | pf_status.lcounters |
+| `openbsd_net_pf_src_node_ops_total`, `openbsd_net_pf_fragment_ops_total` | counter | op | scounters, ncounters |
+| `openbsd_net_pf_limit` | gauge | limit (states, src-nodes, frags, tables, table-entries, pktdelay-pkts, anchors) | DIOCGETLIMIT (`pfctl -sm`) |
+| `openbsd_net_pf_states_halfopen`, `_src_nodes`, `_fragments`, `_syncookies_active`, `_running` | gauge | | pf_status |
 
 ### Syslog events
 
 | Metric | Type | Labels |
 |---|---|---|
-| `netstat_log_events_total` | counter | category, interface |
-| `netstat_log_event_last_timestamp_seconds` | gauge | category, interface (original syslog time) |
+| `openbsd_net_log_events_total` | counter | category, interface |
+| `openbsd_net_log_event_last_timestamp_seconds` | gauge | category, interface (original syslog time) |
 
 Categories: `watchdog`, `link`, `reset`, `driver_error` (kernel `/bsd`
 lines only), and `enobufs`, `mbuf` (any program). Message text never becomes
@@ -163,12 +163,12 @@ device name. The full text stays in syslog. Counting starts at exporter start
 
 | Metric | Type | Labels |
 |---|---|---|
-| `netstat_txq_stall_active` | gauge 0/1 | interface, queue |
-| `netstat_txq_stall_duration_seconds` | gauge | interface, queue |
-| `netstat_txq_stall_candidate_seconds` | gauge | interface, queue |
-| `netstat_txq_stall_incidents_total` | counter | interface, queue |
-| `netstat_txq_stall_last_duration_seconds` | gauge | interface, queue |
-| `netstat_txq_stall_last_onset_timestamp_seconds` | gauge | interface, queue |
+| `openbsd_net_txq_stall_active` | gauge 0/1 | interface, queue |
+| `openbsd_net_txq_stall_duration_seconds` | gauge | interface, queue |
+| `openbsd_net_txq_stall_candidate_seconds` | gauge | interface, queue |
+| `openbsd_net_txq_stall_incidents_total` | counter | interface, queue |
+| `openbsd_net_txq_stall_last_duration_seconds` | gauge | interface, queue |
+| `openbsd_net_txq_stall_last_onset_timestamp_seconds` | gauge | interface, queue |
 
 A queue is flagged as stalled when all of the following hold continuously for
 `--stall-hold` seconds (default 45):
@@ -191,7 +191,7 @@ The detector does not report a false stall when:
 The stall duration is measured from the last sample that showed progress.
 Each incident produces one onset. When progress resumes the detector logs a
 recovery and rearms. Onsets and recoveries go to syslog (`daemon.info`, tag
-`netstat_exporter`).
+`network_performance_exporter`).
 
 ### Diagnostic bundles
 
@@ -214,7 +214,7 @@ Other behavior:
   anywhere. The exporter never resets interfaces or changes kernel state.
 
 To test the bundle writer without waiting for a stall:
-`netstat_exporter --diag-dir /tmp/diag-test --diag-capture-now`.
+`network_performance_exporter --diag-dir /tmp/diag-test --diag-capture-now`.
 
 ### Not available from supported kernel interfaces
 
@@ -225,7 +225,7 @@ To test the bundle writer without waiting for a stall:
   head/tail.** ix does not export these. They appear only in the ix watchdog
   printf, which is captured under the `watchdog` log category and in dmesg.
 - **A separate "PAUSE frames" counter.** ix reports XON/XOFF counts; those are
-  the PAUSE frames (`netstat_nic_hw_stat_total{stat=~".*x(on|off)"}`).
+  the PAUSE frames (`openbsd_net_nic_hw_stat_total{stat=~".*x(on|off)"}`).
 
 ## Build (on the OpenBSD host)
 
@@ -238,13 +238,13 @@ cargo test --release
 ## Install / upgrade
 
 ```
-useradd -r 800..899 -d /var/empty -s /sbin/nologin _netstat_exporter   # first install only
-install -d -o _netstat_exporter -g _netstat_exporter -m 700 /var/db/netstat_exporter
-install -o root -g wheel -m 755 target/release/openbsd-netstat-exporter /usr/local/sbin/netstat_exporter
-install -o root -g wheel -m 555 rc.d/netstat_exporter /etc/rc.d/netstat_exporter
-rcctl set netstat_exporter flags --listen 10.50.0.254:9108 --kstat-fd 3 --pf-fd 4 --diag-dir /var/db/netstat_exporter
-rcctl enable netstat_exporter
-rcctl restart netstat_exporter
+useradd -r 800..899 -d /var/empty -s /sbin/nologin _network_performance_exporter   # first install only
+install -d -o _network_performance_exporter -g _network_performance_exporter -m 700 /var/db/network_performance_exporter
+install -o root -g wheel -m 755 target/release/openbsd-network-performance-exporter /usr/local/sbin/network_performance_exporter
+install -o root -g wheel -m 555 rc.d/network_performance_exporter /etc/rc.d/network_performance_exporter
+rcctl set network_performance_exporter flags --listen 10.50.0.254:9108 --kstat-fd 3 --pf-fd 4 --diag-dir /var/db/network_performance_exporter
+rcctl enable network_performance_exporter
+rcctl restart network_performance_exporter
 ```
 
 If you set custom flags, keep `--kstat-fd 3 --pf-fd 4`. The rc.d script
@@ -254,7 +254,7 @@ Verify:
 
 ```
 curl -s http://10.50.0.254:9108/metrics | grep collector_up
-doas -u _netstat_exporter /usr/local/sbin/netstat_exporter --diag-dir /tmp/diag-test --diag-capture-now   # optional
+doas -u _network_performance_exporter /usr/local/sbin/network_performance_exporter --diag-dir /tmp/diag-test --diag-capture-now   # optional
 ```
 
 ## Retention recommendations (managed outside the exporter)
@@ -273,63 +273,63 @@ doas -u _netstat_exporter /usr/local/sbin/netstat_exporter --diag-dir /tmp/diag-
 
   Alternatively, forward syslog to central storage.
 - **Diagnostic bundles:** keep them longer by copying
-  `/var/db/netstat_exporter` off-box after each incident. Local retention is
+  `/var/db/network_performance_exporter` off-box after each incident. Local retention is
   only bounded by `--diag-max-bundles`/`--diag-max-mb`.
 
 ## Example PromQL
 
 ```promql
 # Queue occupancy as a fraction of capacity
-netstat_ifq_tx_qlen / netstat_ifq_tx_maxqlen
+openbsd_net_ifq_tx_qlen / openbsd_net_ifq_tx_maxqlen
 
 # Which layer stopped first: software vs driver TX progress per queue
-rate(netstat_ifq_tx_packets_total[1m])
-  - on(interface, queue) rate(netstat_nic_txq_packets_total[1m])
+rate(openbsd_net_ifq_tx_packets_total[1m])
+  - on(interface, queue) rate(openbsd_net_nic_txq_packets_total[1m])
 
 # Is RX still flowing on the queues whose TX is stalled?
-rate(netstat_nic_rxq_packets_total[1m])
-  and on(interface, queue) netstat_txq_stall_active == 1
+rate(openbsd_net_nic_rxq_packets_total[1m])
+  and on(interface, queue) openbsd_net_txq_stall_active == 1
 
 # Are that queue's MSI-X interrupts still firing?
-rate(netstat_intr_total{queue!=""}[1m])
-  and on(interface, queue) netstat_txq_stall_active == 1
+rate(openbsd_net_intr_total{queue!=""}[1m])
+  and on(interface, queue) openbsd_net_txq_stall_active == 1
 
 # Exact last-progress time of each stall
-netstat_txq_stall_last_onset_timestamp_seconds > 0
+openbsd_net_txq_stall_last_onset_timestamp_seconds > 0
 
 # Per-core interrupt time
-rate(netstat_cpu_seconds_total{mode="interrupt"}[1m])
+rate(openbsd_net_cpu_seconds_total{mode="interrupt"}[1m])
 
 # Flow control activity before an incident
-rate(netstat_nic_hw_stat_total{stat=~".*x(on|off)"}[1m])
+rate(openbsd_net_nic_hw_stat_total{stat=~".*x(on|off)"}[1m])
 ```
 
 ## Example alerting rules
 
 ```yaml
 groups:
-  - name: openbsd-netstat
+  - name: openbsd-network-performance
     rules:
       - alert: TxQueueStalled
-        expr: netstat_txq_stall_active == 1
+        expr: openbsd_net_txq_stall_active == 1
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} {{ $labels.interface }} TX queue {{ $labels.queue }} stalled"
-          description: "qlen at maxqlen, no TX progress, qdrops rising. Diagnostic bundle in /var/db/netstat_exporter."
+          description: "qlen at maxqlen, no TX progress, qdrops rising. Diagnostic bundle in /var/db/network_performance_exporter."
       - alert: TxQueueFullAndDropping
         # Earlier, looser warning (does not require driver counters to be flat)
-        expr: (netstat_ifq_tx_qlen >= netstat_ifq_tx_maxqlen) and on(interface,queue) rate(netstat_ifq_tx_qdrops_total[1m]) > 0
+        expr: (openbsd_net_ifq_tx_qlen >= openbsd_net_ifq_tx_maxqlen) and on(interface,queue) rate(openbsd_net_ifq_tx_qdrops_total[1m]) > 0
         for: 30s
         labels: {severity: warning}
       - alert: NetstatExporterCollectorDown
-        expr: netstat_exporter_collector_up == 0
+        expr: openbsd_net_exporter_collector_up == 0
         for: 5m
         labels: {severity: warning}
       - alert: MbufAllocationFailures
-        expr: rate(netstat_mbuf_drops_total[5m]) > 0 or sum(rate(netstat_mbuf_pool_alloc_failures_total[5m])) > 0
+        expr: rate(openbsd_net_mbuf_drops_total[5m]) > 0 or sum(rate(openbsd_net_mbuf_pool_alloc_failures_total[5m])) > 0
         labels: {severity: warning}
       - alert: NicWatchdogTimeout
-        expr: increase(netstat_log_events_total{category="watchdog"}[5m]) > 0
+        expr: increase(openbsd_net_log_events_total{category="watchdog"}[5m]) > 0
         labels: {severity: warning}
 ```
 

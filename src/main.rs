@@ -1,4 +1,4 @@
-use openbsd_netstat_exporter::{
+use openbsd_network_performance_exporter::{
     cpu, diag, iface, ifwatch, intr, kstat, logwatch, mbstat, netq, osutil, pf, pool,
     registry::Registry, stall, system,
 };
@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tiny_http::{Method, Response, Server};
 
-const USAGE: &str = "usage: openbsd-netstat-exporter [options]
+const USAGE: &str = "usage: openbsd-network-performance-exporter [options]
   --listen HOST:PORT        HTTP listen address (default 127.0.0.1:9108)
   --kstat-fd N              inherited read-only /dev/kstat descriptor
   --pf-fd N                 inherited read-only /dev/pf descriptor

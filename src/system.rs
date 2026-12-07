@@ -70,11 +70,11 @@ pub fn collect() -> io::Result<Vec<Metric>> {
     let fscale = if la.fscale > 0 { la.fscale as f64 } else { 2048.0 };
     let boot = bt.tv_sec as f64 + bt.tv_usec as f64 / 1e6;
 
-    let mut load = Metric::gauge("netstat_system_load_average", "Load average (vm.loadavg)");
+    let mut load = Metric::gauge("openbsd_net_system_load_average", "Load average (vm.loadavg)");
     for (i, p) in ["1m", "5m", "15m"].iter().enumerate() {
         load.push(&[("period", p)], la.ldavg[i] as f64 / fscale);
     }
-    let mut ncpu = Metric::gauge("netstat_system_cpus", "CPU counts: configured (hw.ncpu), found (hw.ncpufound), online (hw.ncpuonline)");
+    let mut ncpu = Metric::gauge("openbsd_net_system_cpus", "CPU counts: configured (hw.ncpu), found (hw.ncpufound), online (hw.ncpuonline)");
     for (kind, mib) in [("configured", HW_NCPU), ("found", HW_NCPUFOUND), ("online", HW_NCPUONLINE)] {
         if let Ok(n) = sysctl::read_int(&[CTL_HW, mib]) {
             ncpu.push(&[("kind", kind)], n as f64);
@@ -82,11 +82,11 @@ pub fn collect() -> io::Result<Vec<Metric>> {
     }
     Ok(vec![
         load,
-        Metric::gauge("netstat_system_boot_time_seconds", "Unix time the kernel booted (kern.boottime)")
+        Metric::gauge("openbsd_net_system_boot_time_seconds", "Unix time the kernel booted (kern.boottime)")
             .with(&[], boot),
-        Metric::gauge("netstat_system_uptime_seconds", "Seconds since boot")
+        Metric::gauge("openbsd_net_system_uptime_seconds", "Seconds since boot")
             .with(&[], (now_unix() - boot).max(0.0)),
-        Metric::gauge("netstat_system_kernel_info", "Running kernel identity from kern.osrelease and kern.version")
+        Metric::gauge("openbsd_net_system_kernel_info", "Running kernel identity from kern.osrelease and kern.version")
             .with(
                 &[
                     ("release", &release),

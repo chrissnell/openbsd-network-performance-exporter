@@ -102,28 +102,28 @@ impl Pf {
 
 pub fn to_metrics(s: &Status, limits: &[(usize, u32)]) -> Vec<Metric> {
     let mut reasons = Metric::counter(
-        "netstat_pf_reason_total",
+        "openbsd_net_pf_reason_total",
         "pf packet reason counters (pfctl -si Counters: match, memory, congestion, state-insert, state-limit, ...)",
     );
     for (i, v) in s.counters.iter().enumerate() {
         reasons.push(&[("reason", REASONS.get(i).copied().unwrap_or("unknown"))], *v as f64);
     }
     let mut lc = Metric::counter(
-        "netstat_pf_limit_counter_total",
+        "openbsd_net_pf_limit_counter_total",
         "pf limit counters (pfctl -si Limit Counters)",
     );
     for (i, v) in s.lcounters.iter().enumerate() {
         let n = sanitize(LCOUNTERS.get(i).copied().unwrap_or("unknown"));
         lc.push(&[("counter", &n)], *v as f64);
     }
-    let mut src = Metric::counter("netstat_pf_src_node_ops_total", "pf source-tracking node operations");
-    let mut frag = Metric::counter("netstat_pf_fragment_ops_total", "pf fragment reassembly entry operations");
+    let mut src = Metric::counter("openbsd_net_pf_src_node_ops_total", "pf source-tracking node operations");
+    let mut frag = Metric::counter("openbsd_net_pf_fragment_ops_total", "pf fragment reassembly entry operations");
     for (i, op) in OPS.iter().enumerate() {
         src.push(&[("op", op)], s.scounters[i] as f64);
         frag.push(&[("op", op)], s.ncounters[i] as f64);
     }
     let mut lim = Metric::gauge(
-        "netstat_pf_limit",
+        "openbsd_net_pf_limit",
         "pf hard limits (pfctl -sm); compare states with pf_state_total from pf_exporter",
     );
     for (i, v) in limits {
@@ -135,10 +135,10 @@ pub fn to_metrics(s: &Status, limits: &[(usize, u32)]) -> Vec<Metric> {
         src,
         frag,
         lim,
-        Metric::gauge("netstat_pf_states_halfopen", "Half-open TCP states").with(&[], s.states_halfopen as f64),
-        Metric::gauge("netstat_pf_src_nodes", "Current source-tracking nodes").with(&[], s.src_nodes as f64),
-        Metric::gauge("netstat_pf_fragments", "Fragments held for reassembly").with(&[], s.fragments as f64),
-        Metric::gauge("netstat_pf_syncookies_active", "1 if syncookies are currently active").with(&[], s.syncookies_active as f64),
-        Metric::gauge("netstat_pf_running", "1 if pf is enabled").with(&[], s.running as f64),
+        Metric::gauge("openbsd_net_pf_states_halfopen", "Half-open TCP states").with(&[], s.states_halfopen as f64),
+        Metric::gauge("openbsd_net_pf_src_nodes", "Current source-tracking nodes").with(&[], s.src_nodes as f64),
+        Metric::gauge("openbsd_net_pf_fragments", "Fragments held for reassembly").with(&[], s.fragments as f64),
+        Metric::gauge("openbsd_net_pf_syncookies_active", "1 if syncookies are currently active").with(&[], s.syncookies_active as f64),
+        Metric::gauge("openbsd_net_pf_running", "1 if pf is enabled").with(&[], s.running as f64),
     ]
 }

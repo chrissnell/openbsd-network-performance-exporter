@@ -97,13 +97,13 @@ pub fn to_metrics(pools: &[PoolInfo]) -> Vec<Metric> {
         .collect();
 
     let mut extra = vec![
-        Metric::gauge("netstat_mbuf_pool_peak_items", "Peak items (hiwat pages * items per page), as netstat -m current/peak"),
-        Metric::gauge("netstat_mbuf_pool_hardlimit", "Pool hard limit in items"),
-        Metric::gauge("netstat_mbuf_pool_pages", "Pages currently allocated to the pool"),
-        Metric::gauge("netstat_mbuf_pool_memory_bytes", "Memory currently allocated to the pool (pages * page size)"),
-        Metric::gauge("netstat_mbuf_pool_items_per_page", "Items per pool page"),
-        Metric::counter("netstat_mbuf_pool_gets_total", "Successful pool_get calls"),
-        Metric::counter("netstat_mbuf_pool_puts_total", "pool_put calls"),
+        Metric::gauge("openbsd_net_mbuf_pool_peak_items", "Peak items (hiwat pages * items per page), as netstat -m current/peak"),
+        Metric::gauge("openbsd_net_mbuf_pool_hardlimit", "Pool hard limit in items"),
+        Metric::gauge("openbsd_net_mbuf_pool_pages", "Pages currently allocated to the pool"),
+        Metric::gauge("openbsd_net_mbuf_pool_memory_bytes", "Memory currently allocated to the pool (pages * page size)"),
+        Metric::gauge("openbsd_net_mbuf_pool_items_per_page", "Items per pool page"),
+        Metric::counter("openbsd_net_mbuf_pool_gets_total", "Successful pool_get calls"),
+        Metric::counter("openbsd_net_mbuf_pool_puts_total", "pool_put calls"),
     ];
     for p in &filtered {
         let i = &p.info;
@@ -125,19 +125,19 @@ pub fn to_metrics(pools: &[PoolInfo]) -> Vec<Metric> {
 
     let mut out = vec![
         Metric {
-            name: "netstat_mbuf_pool_in_use".to_string(),
+            name: "openbsd_net_mbuf_pool_in_use".to_string(),
             help: "Current items allocated from this mbuf pool".to_string(),
             kind: MetricKind::Gauge,
             samples: nout_samples,
         },
         Metric {
-            name: "netstat_mbuf_pool_hiwat".to_string(),
+            name: "openbsd_net_mbuf_pool_hiwat".to_string(),
             help: "Peak pages allocated for this mbuf pool".to_string(),
             kind: MetricKind::Gauge,
             samples: hiwat_samples,
         },
         Metric {
-            name: "netstat_mbuf_pool_alloc_failures_total".to_string(),
+            name: "openbsd_net_mbuf_pool_alloc_failures_total".to_string(),
             help: "Failed allocation requests for this mbuf pool".to_string(),
             kind: MetricKind::Counter,
             samples: nfail_samples,
@@ -162,7 +162,7 @@ pub fn network_memory(pools: &[PoolInfo], maxclusters: Option<c_int>) -> Metric 
         peak += p.info.pr_hiwat as u64 * p.info.pr_pgsize as u64;
     }
     let mut m = Metric::gauge(
-        "netstat_mbuf_network_memory_bytes",
+        "openbsd_net_mbuf_network_memory_bytes",
         "Memory allocated to network mbuf/cluster pools: current, peak, and max (kern.maxclusters * MCLBYTES)",
     );
     m.push(&[("kind", "current")], cur as f64);

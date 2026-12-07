@@ -53,11 +53,11 @@ pub fn read() -> io::Result<Snapshot> {
 
 pub fn to_metrics(s: &Snapshot) -> Vec<Metric> {
     let mut secs = Metric::counter(
-        "netstat_cpu_seconds_total",
+        "openbsd_net_cpu_seconds_total",
         "CPU time per CPU and mode (kern.cpustats ticks / stathz)",
     );
     let mut online = Metric::gauge(
-        "netstat_cpu_online",
+        "openbsd_net_cpu_online",
         "1 if the CPU is schedulable (CPUSTATS_ONLINE)",
     );
     let hz = s.stathz.max(1) as f64;
@@ -71,7 +71,7 @@ pub fn to_metrics(s: &Snapshot) -> Vec<Metric> {
     vec![
         secs,
         online,
-        Metric::gauge("netstat_cpu_stathz", "Statistics clock frequency used to convert ticks to seconds")
+        Metric::gauge("openbsd_net_cpu_stathz", "Statistics clock frequency used to convert ticks to seconds")
             .with(&[], s.stathz as f64),
     ]
 }

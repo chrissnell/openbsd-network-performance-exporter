@@ -151,7 +151,7 @@ fn queue_snapshot(ks: &mut Kstat) -> String {
 }
 
 fn describe(events: &[Event]) -> String {
-    let mut s = format!("bundle written by netstat_exporter at {}\n", fmt_utc_iso(now_unix()));
+    let mut s = format!("bundle written by network_performance_exporter at {}\n", fmt_utc_iso(now_unix()));
     if events.is_empty() {
         s.push_str("manual capture (--diag-capture-now), no stall detected\n");
     }

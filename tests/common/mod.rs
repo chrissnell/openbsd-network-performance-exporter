@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-use openbsd_netstat_exporter::kstat::{Kv, KvValue, Record, Timespec, KSTAT_T_KV};
+use openbsd_network_performance_exporter::kstat::{Kv, KvValue, Record, Timespec, KSTAT_T_KV};
 
 pub fn kv(key: &str, value: KvValue, unit: u32) -> Kv {
     let ktype = match value {

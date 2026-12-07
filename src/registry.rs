@@ -61,13 +61,13 @@ impl Registry {
     pub fn render(&self) -> String {
         let g = self.sections.lock().unwrap();
         let mut all: Vec<Metric> = Vec::new();
-        let mut up = Metric::gauge("netstat_exporter_collector_up", "1 if the collector's last run succeeded");
+        let mut up = Metric::gauge("openbsd_net_exporter_collector_up", "1 if the collector's last run succeeded");
         let mut dur = Metric::gauge(
-            "netstat_exporter_collector_duration_seconds",
+            "openbsd_net_exporter_collector_duration_seconds",
             "Wall time of the collector's last run",
         );
         let mut last = Metric::gauge(
-            "netstat_exporter_collector_last_success_timestamp_seconds",
+            "openbsd_net_exporter_collector_last_success_timestamp_seconds",
             "Unix time of the collector's last successful run",
         );
         let mut all_ok = true;
@@ -84,7 +84,7 @@ impl Registry {
         all.push(last);
         all.push(
             Metric::gauge(
-                "netstat_exporter_up",
+                "openbsd_net_exporter_up",
                 "1 if all sources were read successfully, 0 otherwise",
             )
             .with(&[], all_ok as u8 as f64),
