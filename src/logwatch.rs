@@ -1,5 +1,7 @@
-//! Counts network-relevant syslog events by fixed category. Message text
-//! never becomes a label; `interface` is set only when the message names a
+//! Counts kernel driver events that no kernel counter records (ix prints its
+//! watchdog resets and errors but does not count them). Events that do have
+//! kernel counters (link state, mbuf/ifq drops) come from ifwatch, mbstat,
+//! pool and kstat instead. Message text never becomes a label; `interface` is set only when the message names a
 //! device that currently exists. Original event times are kept in
 //! openbsd_net_log_event_last_timestamp_seconds; full text stays in syslog.
 
@@ -9,14 +11,7 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::os::unix::fs::MetadataExt;
 
-pub const CATEGORIES: [&str; 6] = [
-    "watchdog",
-    "link",
-    "reset",
-    "enobufs",
-    "mbuf",
-    "driver_error",
-];
+pub const CATEGORIES: [&str; 3] = ["watchdog", "reset", "driver_error"];
 
 #[derive(Debug, PartialEq)]
 pub struct Parsed<'a> {
@@ -54,32 +49,23 @@ pub fn leading_device(msg: &str) -> Option<&str> {
 }
 
 pub fn classify(p: &Parsed) -> Vec<&'static str> {
-    let m = p.msg.to_ascii_lowercase();
-    let kernel = p.program == "/bsd";
     let mut out = Vec::new();
-    if m.contains("no buffer space available") || m.contains("enobufs") {
-        out.push("enobufs");
+    if p.program != "/bsd" {
+        return out;
     }
-    if m.contains("mclpools") || m.contains("out of mbuf") || (m.contains("mbuf") && (m.contains("fail") || m.contains("limit") || m.contains("exhaust"))) {
-        out.push("mbuf");
+    let m = p.msg.to_ascii_lowercase();
+    if m.contains("watchdog") || m.contains("device timeout") || m.contains("tx timeout") {
+        out.push("watchdog");
     }
-    if kernel {
-        if m.contains("watchdog") || m.contains("device timeout") || m.contains("tx timeout") {
-            out.push("watchdog");
-        }
-        if m.contains("link state") || m.contains("link up") || m.contains("link down") || m.contains("no carrier") {
-            out.push("link");
-        }
-        if m.contains("resetting") || m.contains(" reset") {
-            out.push("reset");
-        }
-        if leading_device(p.msg).is_some()
-            && ["error", "critical", "unable to", "could not", "failed", "fault"]
-                .iter()
-                .any(|w| m.contains(w))
-        {
-            out.push("driver_error");
-        }
+    if m.contains("resetting") || m.contains(" reset") {
+        out.push("reset");
+    }
+    if leading_device(p.msg).is_some()
+        && ["error", "critical", "unable to", "could not", "failed", "fault"]
+            .iter()
+            .any(|w| m.contains(w))
+    {
+        out.push("driver_error");
     }
     out
 }

@@ -60,7 +60,7 @@ impl Tracker {
         );
         let mut rt = Metric::counter(
             "openbsd_net_iface_running_transitions_total",
-            "IFF_RUNNING changes (driver stop/init, e.g. interface resets) since exporter start",
+            "IFF_RUNNING changes seen on the routing socket since exporter start (misses driver-internal resets such as ix watchdog)",
         );
         let mut ts = Metric::gauge(
             "openbsd_net_iface_last_transition_timestamp_seconds",

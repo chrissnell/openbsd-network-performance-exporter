@@ -154,8 +154,11 @@ fn syslog_classification() {
     assert_eq!((p.program, p.msg), ("/bsd", "ix0: Watchdog timeout -- resetting"));
     assert_eq!(classify(&p), vec!["watchdog", "reset"]);
 
+    // ENOBUFS and link messages are covered by kernel counters, not logs.
     let p = parse_line("Dec  7 14:15:13 bermuda dhcpleased[123]: sendto: No buffer space available").unwrap();
-    assert_eq!(classify(&p), vec!["enobufs"]);
+    assert!(classify(&p).is_empty());
+    let p = parse_line("Dec  7 14:15:13 bermuda /bsd: ix0: link state changed to DOWN").unwrap();
+    assert!(classify(&p).is_empty());
     // Userland "reset" chatter is not a kernel interface reset.
     let p = parse_line("Dec  7 14:15:13 bermuda sshd[9]: Connection reset by peer").unwrap();
     assert!(classify(&p).is_empty());
@@ -170,8 +173,9 @@ fn syslog_classification() {
     assert!(out.contains(r#"openbsd_net_log_events_total{category="watchdog",interface="ix0"} 1"#));
     // Unknown device names do not become label values.
     assert!(out.contains(r#"openbsd_net_log_events_total{category="watchdog",interface=""} 1"#));
-    assert!(out.contains(r#"openbsd_net_log_events_total{category="enobufs",interface=""} 0"#));
+    assert!(out.contains(r#"openbsd_net_log_events_total{category="driver_error",interface=""} 0"#));
     assert!(out.contains(r#"openbsd_net_log_event_last_timestamp_seconds{category="watchdog",interface="ix0"}"#));
+    assert!(!out.contains("enobufs") && !out.contains(r#"category="link""#));
 }
 
 #[test]

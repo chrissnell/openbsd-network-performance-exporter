@@ -116,7 +116,7 @@ duplicated.
 | `openbsd_net_iface_last_change_timestamp_seconds` | gauge | ifi_lastchange |
 | `openbsd_net_iface_media_active`, `openbsd_net_iface_media_full_duplex` | gauge | SIOCGIFMEDIA |
 | `openbsd_net_iface_flowcontrol_{rx,tx}_pause` | gauge | IFM_ETH_RXPAUSE / IFM_ETH_TXPAUSE in active media |
-| `openbsd_net_iface_link_transitions_total`, `openbsd_net_iface_running_transitions_total` | counter | routing socket RTM_IFINFO, counted by the exporter |
+| `openbsd_net_iface_link_transitions_total`, `openbsd_net_iface_running_transitions_total` | counter | routing socket RTM_IFINFO, counted by the exporter. Running transitions catch `ifconfig down/up`, not driver-internal resets: ix's watchdog clears and restores IFF_RUNNING inside one task, before the routing message is sent. Use the `reset` log category for those. |
 | `openbsd_net_iface_last_transition_timestamp_seconds` | gauge | time the routing message was received |
 | `openbsd_net_iface_watch_overflows_total` | counter | routing socket ENOBUFS (state is resynced) |
 
@@ -156,9 +156,18 @@ them. It adds:
 | `openbsd_net_log_events_total` | counter | category, interface |
 | `openbsd_net_log_event_last_timestamp_seconds` | gauge | category, interface (original syslog time) |
 
-Categories: `watchdog`, `link`, `reset`, `driver_error` (kernel `/bsd`
-lines only), and `enobufs`, `mbuf` (any program). Message text never becomes
-a label. `interface` is set only when the message starts with an existing
+This is a fallback for driver events the kernel prints but never counts.
+ix's watchdog, for example, logs "Watchdog timeout -- resetting" and
+reinitializes the card without incrementing any counter, so the message
+buffer is the only record. Events with real kernel counters are not matched
+here: link changes come from the routing socket
+(`openbsd_net_iface_link_transitions_total`), and mbuf/ENOBUFS drops from
+`openbsd_net_mbuf_drops_total`, `openbsd_net_mbuf_pool_alloc_failures_total`
+and `openbsd_net_ifq_tx_qdrops_total`.
+
+Categories, from kernel (`/bsd`) lines only: `watchdog`, `reset`,
+`driver_error`. Matching is by keyword, so a driver with different wording
+is missed. Message text never becomes a label. `interface` is set only when the message starts with an existing
 device name. The full text stays in syslog. Counting starts at exporter start
 (the file is tailed from its end), and newsyslog rotation is followed.
 

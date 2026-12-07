@@ -2144,7 +2144,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Routing-socket RTM_IFINFO transitions plus syslog lines in categories watchdog/link/reset/enobufs/mbuf/driver_error.",
+      "description": "Routing-socket RTM_IFINFO transitions plus kernel syslog lines in categories watchdog/reset/driver_error (events the kernel does not count).",
       "gridPos": {
         "h": 8,
         "w": 8,

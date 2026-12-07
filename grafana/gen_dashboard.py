@@ -205,7 +205,7 @@ ts("17c. Link/reset transitions and log events", [
     t(f"increase(openbsd_net_iface_running_transitions_total{{{IF}}}[{R}])", "{{interface}} running transitions"),
     t(f"sum by (category, interface) (increase(openbsd_net_log_events_total{{{I}}}[{R}]))", "log {{category}} {{interface}}")],
    unit="none", w=8, x=16, draw="bars",
-   desc="Routing-socket RTM_IFINFO transitions plus syslog lines in categories watchdog/link/reset/enobufs/mbuf/driver_error.")
+   desc="Routing-socket RTM_IFINFO transitions plus kernel syslog lines in categories watchdog/reset/driver_error (events the kernel does not count).")
 y += 8
 state("Flow control and offload", [
     t(f"openbsd_net_iface_flowcontrol_rx_pause{{{IF}}}", "{{interface}} rxpause"),
