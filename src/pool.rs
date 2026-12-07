@@ -38,9 +38,16 @@ pub struct PoolInfo {
 pub fn enumerate() -> io::Result<Vec<PoolInfo>> {
     let npools: c_int = sysctl::read_struct(&[CTL_KERN, KERN_POOL, KERN_POOL_NPOOLS])?;
     let mut out = Vec::with_capacity(npools as usize);
-    for i in 1..=npools {
+    // Pool ids are sparse once pools are destroyed; skip ENOENT like netstat(1).
+    let mut i: c_int = 0;
+    while (out.len() as c_int) < npools && i < npools + 4096 {
+        i += 1;
+        let info: KinfoPool = match sysctl::read_struct(&[CTL_KERN, KERN_POOL, KERN_POOL_POOL, i]) {
+            Ok(p) => p,
+            Err(e) if e.raw_os_error() == Some(libc::ENOENT) => continue,
+            Err(e) => return Err(e),
+        };
         let name = sysctl::read_string(&[CTL_KERN, KERN_POOL, KERN_POOL_NAME, i], 32)?;
-        let info: KinfoPool = sysctl::read_struct(&[CTL_KERN, KERN_POOL, KERN_POOL_POOL, i])?;
         out.push(PoolInfo { name, info });
     }
     Ok(out)
@@ -89,7 +96,34 @@ pub fn to_metrics(pools: &[PoolInfo]) -> Vec<Metric> {
         })
         .collect();
 
-    vec![
+    let mut extra = vec![
+        Metric::gauge("netstat_mbuf_pool_peak_items", "Peak items (hiwat pages * items per page), as netstat -m current/peak"),
+        Metric::gauge("netstat_mbuf_pool_hardlimit", "Pool hard limit in items"),
+        Metric::gauge("netstat_mbuf_pool_pages", "Pages currently allocated to the pool"),
+        Metric::gauge("netstat_mbuf_pool_memory_bytes", "Memory currently allocated to the pool (pages * page size)"),
+        Metric::gauge("netstat_mbuf_pool_items_per_page", "Items per pool page"),
+        Metric::counter("netstat_mbuf_pool_gets_total", "Successful pool_get calls"),
+        Metric::counter("netstat_mbuf_pool_puts_total", "pool_put calls"),
+    ];
+    for p in &filtered {
+        let i = &p.info;
+        let size = i.pr_size.to_string();
+        let l = [("pool", p.name.as_str()), ("size", size.as_str())];
+        let vals = [
+            i.pr_hiwat as f64 * i.pr_itemsperpage as f64,
+            i.pr_hardlimit as f64,
+            i.pr_npages as f64,
+            i.pr_npages as f64 * i.pr_pgsize as f64,
+            i.pr_itemsperpage as f64,
+            i.pr_nget as f64,
+            i.pr_nput as f64,
+        ];
+        for (m, v) in extra.iter_mut().zip(vals) {
+            m.push(&l, v);
+        }
+    }
+
+    let mut out = vec![
         Metric {
             name: "netstat_mbuf_pool_in_use".to_string(),
             help: "Current items allocated from this mbuf pool".to_string(),
@@ -108,5 +142,33 @@ pub fn to_metrics(pools: &[PoolInfo]) -> Vec<Metric> {
             kind: MetricKind::Counter,
             samples: nfail_samples,
         },
-    ]
+    ];
+    out.append(&mut extra);
+    out
+}
+
+const MCLBYTES: u64 = 2048;
+const KERN_MAXCLUSTERS: c_int = 67;
+
+pub fn read_maxclusters() -> io::Result<c_int> {
+    sysctl::read_int(&[CTL_KERN, KERN_MAXCLUSTERS])
+}
+
+/// "Kbytes allocated to network (current/peak/max)" from netstat -m, in bytes.
+pub fn network_memory(pools: &[PoolInfo], maxclusters: Option<c_int>) -> Metric {
+    let (mut cur, mut peak) = (0u64, 0u64);
+    for p in pools.iter().filter(|p| is_mbuf_pool(&p.name)) {
+        cur += p.info.pr_npages as u64 * p.info.pr_pgsize as u64;
+        peak += p.info.pr_hiwat as u64 * p.info.pr_pgsize as u64;
+    }
+    let mut m = Metric::gauge(
+        "netstat_mbuf_network_memory_bytes",
+        "Memory allocated to network mbuf/cluster pools: current, peak, and max (kern.maxclusters * MCLBYTES)",
+    );
+    m.push(&[("kind", "current")], cur as f64);
+    m.push(&[("kind", "peak")], peak as f64);
+    if let Some(mc) = maxclusters {
+        m.push(&[("kind", "max")], mc as u64 as f64 * MCLBYTES as f64);
+    }
+    m
 }

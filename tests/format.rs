@@ -81,3 +81,54 @@ fn pool_filter_and_metrics() {
     assert!(rendered.contains(r#"netstat_mbuf_pool_in_use{pool="mcl4k",size="4096"} 357"#));
     assert!(!rendered.contains("vnodepl"));
 }
+
+#[test]
+fn mbstat_exports_all_netstat_m_fields() {
+    let mut m_mtypes = [0; 8];
+    m_mtypes[1] = 10; // data
+    m_mtypes[2] = 5; // header
+    m_mtypes[0] = 99; // free: excluded from in-use
+    let fixture = Mbstat {
+        m_drops: 0,
+        m_wait: 3,
+        m_drain: 4,
+        m_mtypes,
+        m_defrag_alloc: 0,
+        m_prepend_alloc: 6,
+        m_pullup_alloc: 0,
+        m_pullup_copy: 7,
+        m_pulldown_alloc: 8,
+        m_pulldown_copy: 9,
+    };
+    let r = render(&mbstat_to_metrics(&fixture));
+    assert!(r.contains("netstat_mbufs_in_use 15"));
+    assert!(r.contains(r#"netstat_mbuf_type_in_use{type="header"} 5"#));
+    assert!(r.contains("netstat_mbuf_wait_total 3"));
+    assert!(r.contains("netstat_mbuf_prepend_alloc_total 6"));
+    assert!(r.contains("netstat_mbuf_pullup_copy_total 7"));
+    assert!(r.contains("netstat_mbuf_pulldown_alloc_total 8"));
+    assert!(r.contains("netstat_mbuf_pulldown_copy_total 9"));
+}
+
+#[test]
+fn network_memory_matches_netstat_m_formula() {
+    use openbsd_netstat_exporter::pool::network_memory;
+    let pools = vec![
+        PoolInfo {
+            name: "mbufpl".to_string(),
+            info: KinfoPool { pr_pgsize: 4096, pr_npages: 10, pr_hiwat: 20, ..Default::default() },
+        },
+        PoolInfo {
+            name: "mcl2k".to_string(),
+            info: KinfoPool { pr_pgsize: 8192, pr_npages: 2, pr_hiwat: 3, ..Default::default() },
+        },
+        PoolInfo {
+            name: "vnodepl".to_string(),
+            info: KinfoPool { pr_pgsize: 4096, pr_npages: 1000, pr_hiwat: 1000, ..Default::default() },
+        },
+    ];
+    let r = render(&[network_memory(&pools, Some(100))]);
+    assert!(r.contains(r#"netstat_mbuf_network_memory_bytes{kind="current"} 57344"#));
+    assert!(r.contains(r#"netstat_mbuf_network_memory_bytes{kind="peak"} 106496"#));
+    assert!(r.contains(r#"netstat_mbuf_network_memory_bytes{kind="max"} 204800"#));
+}
