@@ -109,7 +109,14 @@ row("Transmit queues (ifq software vs driver ring)")
 ts("1. Software TX queue occupancy (qlen)", [
     t(f"netstat_ifq_tx_qlen{{{IQ}}}", QL),
     t(f"max by (interface) (netstat_ifq_tx_maxqlen{{{IF}}})", "{{interface}} maxqlen")],
-   unit="none", x=0, desc="kstat <if>:0:txq:<q> qlen. A queue pinned at maxqlen is full.")
+   unit="none", x=0, desc="kstat <if>:0:txq:<q> qlen. The dashed red line is maxqlen (queue capacity); a queue pinned on it is full.",
+   overrides=[{"matcher": {"id": "byRegexp", "options": ".*maxqlen$"},
+               "properties": [
+                   {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}},
+                   {"id": "custom.lineStyle", "value": {"fill": "dash", "dash": [10, 10]}},
+                   {"id": "custom.fillOpacity", "value": 0},
+                   {"id": "custom.lineWidth", "value": 2},
+                   {"id": "custom.hideFrom", "value": {"tooltip": True, "viz": False, "legend": False}}]}])
 ts("2. TX queue utilization (qlen / maxqlen)", [
     t(f"netstat_ifq_tx_qlen{{{IQ}}} / netstat_ifq_tx_maxqlen{{{IQ}}}", QL)],
    unit="percentunit", x=12,
