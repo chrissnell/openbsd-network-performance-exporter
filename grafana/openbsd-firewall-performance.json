@@ -184,7 +184,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Queues the exporter currently considers persistently stalled: qlen==maxqlen, no ifq dequeue and no NIC transmit (QPTC) progress, qdrops rising, held for the hold time (default 45s).",
+      "description": "How many TX queues the exporter considers stuck right now. A queue counts as stuck when its waiting line (ifq) is full, nothing has left it, the card has sent nothing from that queue, and drops are rising, all continuously for 45 seconds.\n\n**Healthy:** 0. **Problem:** anything above 0. A diagnostic bundle is written to `/var/db/network_performance_exporter` on the firewall at the start of each stall.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -241,7 +241,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "How many separate stalls started in the selected time range, across all queues. An outage on one interface usually stalls all of its queues at once, so one ix0 outage counts as 4.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -298,7 +298,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Time since the firewall last booted. A drop to near zero means it rebooted.",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -351,7 +351,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "kern.version of the running kernel; use this to compare recurrence across snapshots.",
+      "description": "Build number and date of the running kernel (kern.version). Use it to tell whether a problem comes back after an upgrade.",
       "gridPos": {
         "h": 4,
         "w": 12,
@@ -413,7 +413,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Red while a queue is detected as stalled.",
+      "description": "One row per TX queue (ifq), named interface and queue number, for example `ix0 q2`. Red while the exporter considers that queue stalled (same rules as *Queues stalled now*).\n\nOn ix, queue N is also the card's TX ring N and interrupt vector `ix0:N`.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -485,7 +485,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Candidate time rises while stall conditions hold but before the hold threshold; duration counts from the last sample that showed progress.",
+      "description": "Two lines per queue.\n\n**conditions holding:** how long a queue has looked stuck, before it has done so for the full 45 seconds needed to call it a stall. Short rises that fall back to 0 are normal during traffic bursts.\n\n**stalled:** how long a confirmed stall has lasted, counted from the last moment the queue made progress.\n\n**Healthy:** both at 0.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -567,7 +567,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "kstat <if>:0:txq:<q> qlen. The dashed red line is maxqlen (queue capacity); a queue pinned on it is full.",
+      "description": "How many packets are waiting in each TX queue's waiting line (ifq) right now. The dashed red line is the most the line can hold (maxqlen; 255 on ix).\n\n**Healthy:** near 0, with short spikes during bursts. **Problem:** a queue pinned on the red line. The line is full, so new packets are dropped (panel 6).",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -678,7 +678,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Panel 1 as a percentage of each line's capacity. Yellow above 50%, red above 95%.\n\n**Problem:** staying red means the queue is full and dropping.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -758,7 +758,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "kstat <if>:0:txq:<q> packets: mbufs accepted by ifq_enqueue(), counted at enqueue, before the start routine dequeues them onto the TX ring. Rejected enqueues count as qdrops.",
+      "description": "Packets per second accepted into each TX queue's waiting line (ifq). This counts packets the kernel wants to send at the moment they join the line, not when they leave the box. Packets turned away because the line was full are not counted here; they appear as drops in panel 6.\n\nSource: kstat `<if>:0:txq:<q>`.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -812,13 +812,13 @@
     },
     {
       "type": "timeseries",
-      "title": "4. NIC TX packets/s (hardware counter)",
+      "title": "4. Packets sent on the wire per TX queue (NIC QPTC counter)",
       "id": 12,
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "kstat <if>:0:ix-txq:<q>: the MAC's per-queue transmit counter QPTC, read by ix every 1s. Frames the hardware sent on the wire from this queue. It does not show txeof/descriptor reclaim or ring head/tail.",
+      "description": "Packets per second the network card actually transmitted from each TX queue: what really left the box on the cable. It comes from the card's own per-queue counter (QPTC), which ix copies into kstat `<if>:0:ix-txq:<q>` once a second, so it moves in 1-second steps.\n\n**Healthy:** follows panel 3. **Problem:** 0 while panel 3 or panel 6 shows traffic trying to go out.\n\nOnly drivers that publish per-queue hardware counters (ix) appear here.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -878,7 +878,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "ifq = bytes/s accepted by ifq_enqueue(). nic = bytes/s the MAC transmitted from that hardware queue (QBTC). Healthy: the two track each other. ifq > nic sustained: packets are accumulating in the ifq or on the TX ring, or the start routine is discarding them. Both flat with qdrops rising: the start routine is not dequeuing, so the ifq stays at maxqlen and every new enqueue is rejected.",
+      "description": "Bits per second per queue at both ends: **ifq** = entering the waiting line, **nic** = leaving the card.\n\n**Healthy:** the two lines overlap.\n\n**ifq above nic for a while:** packets are piling up between the line and the cable.\n\n**Both at 0 while drops rise (panel 6):** nothing is being taken out of the line, so it stays full and every new packet is dropped. This was the 9 December 2026 ix0 outage.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -947,7 +947,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Normally near zero. Positive: packets entering the ifq faster than the MAC sends them (accumulating in the ifq or on the TX ring, or discarded by the start routine). Shows which side stops first when a queue wedges.",
+      "description": "Panel 3 minus panel 4, in packets per second.\n\n**Healthy:** close to 0, with some wobble because the card's counter updates once a second. **Positive and staying positive:** packets go into the line faster than the card sends them. When a queue wedges, this shows which side stopped first.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1006,7 +1006,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Packets per second thrown away because a TX queue's waiting line was full (qdrops). The red line marks any rate above zero.\n\n**Healthy:** 0, or brief blips during bursts. **Problem:** a steady rate means a queue is full and not draining.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1082,7 +1082,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Raw kernel counter since boot (or since the queue was created).",
+      "description": "Total TX queue drops since boot, or since the interface's queues were recreated. Steps show when drops happened; a flat line means none.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1142,7 +1142,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "ifq_set_oactive(): the start routine ran out of free TX descriptors and stopped dequeuing; txeof clears it with ifq_clr_oactive(). In the ix0 wedges oactive stays 0 while qlen = maxqlen: the ifq is full, but the start routine is not blocked on the ring.",
+      "description": "Whether the driver has paused taking packets from each queue because the card's TX ring has no free slots (the oactive flag). It turns off again once the card finishes sending and slots free up.\n\n**Healthy:** off, with brief on periods under heavy load. That is normal backpressure.\n\nIn the ix0 outages it stays **off** while the queue is full: the driver isn't waiting for ring space, it simply isn't taking packets.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1214,7 +1214,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "How often per second the oactive flag turned on (ring full, driver paused). Occasional nonzero values under load are normal backpressure. 0 during an outage with a full queue means the driver never reached a full ring.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1287,7 +1287,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "kern.intrcnt. A queue vector serves both RX and TX completion, so continued interrupts do not prove TX completion is running.",
+      "description": "Interrupts per second for each of the network card's interrupt vectors (same data as `vmstat -i`).\n\nA queue vector such as `ix0:2` fires for both finished sends and received packets on that queue, so interrupts continuing does not prove sending works.\n\nThe **link** vector (no queue number) fires on link changes. Spikes there mean the cable link went down or came up.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1356,7 +1356,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Per CPU core: **busy** = share of time not idle; **interrupt** = share spent handling hardware interrupts, where most packet work shows up.\n\nOne core near 100% can bottleneck a queue even when the system overall looks idle.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1425,7 +1425,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Average across all cores, stacked by what the CPU was doing: **user** (programs), **system** (kernel), **interrupt** (hardware interrupts), **spin** (waiting on kernel locks), **nice**, **idle**.\n\nHigh spin means cores are competing for kernel locks.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1485,7 +1485,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Unix load average over 1, 5 and 15 minutes: roughly, how many processes were running or waiting to run. Packet forwarding happens mostly inside the kernel, so this is a weak signal for network problems. It is more useful for spotting something else on the box using CPU.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1558,7 +1558,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "nic = the MAC's per-queue receive counter QPRC (kstat ix-rxq). ifiq = packets rxeof passed to ifiq_input() (kstat rxq). nic > ifiq: frames received but not passed up (for example, the RX ring ran out of mbufs; see NIC qdrops). Also shows whether RX keeps flowing on a queue whose TX side has stalled.",
+      "description": "Packets per second received on each queue, at two points: **nic** = frames the card received on that queue (its QPRC counter); **ifiq** = packets the driver then passed into the kernel's input queue.\n\n**Healthy:** the lines overlap. **nic above ifiq:** the card received frames that didn't make it into the kernel; check the drops in panel 12.\n\nAlso shows whether receiving still works on a queue whose sending has stalled.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1627,7 +1627,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Receive-side drops per second, and the input queue's current length.\n\n**ifiq qdrops:** dropped because the kernel's input queue for that ring was already too long (the kernel is falling behind).\n\n**ifiq fdrops:** discarded on purpose by a BPF filter (a packet-capture program can ask for this); usually 0.\n\n**nic qdrops:** frames the card dropped because that queue's RX ring had no free buffers.\n\n**ifiq qlen:** packets waiting in the input queue now.\n\n**Healthy:** all drops 0, qlen near 0.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1727,7 +1727,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Bits per second per interface: received above the zero line, transmitted below it (drawn negative so both fit on one chart). Whole-interface totals kept by the kernel, across all queues.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1795,7 +1795,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Per interface: packets per second in each direction, plus drops and errors per second. These are the whole-interface totals that `netstat -i` shows.\n\n**Healthy:** errors and drops at 0.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1891,7 +1891,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Frames per second that arrived damaged (failed the Ethernet checksum). Usually caused by a bad cable, connector or port, or a noisy link. The red line marks any rate above zero.\n\n**Healthy:** 0.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1967,7 +1967,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Ethernet pause frames per second: one end of the link asking the other to stop sending briefly (XOFF) or to resume (XON) because its buffers are filling.\n\n**tx** = this firewall asking the other side to pause; **rx** = the other side asking the firewall to pause.\n\nOccasional bursts are normal; a steady stream means one side can't keep up.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -2027,7 +2027,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Two rows per interface.\n\n**link down:** red while there is no working link on the cable (no carrier).\n\n**up but not running:** red when the interface is configured up but the driver hasn't marked it running (starting up, or stuck).\n\n**Healthy:** all green. A green link does not prove traffic flows: during the 9 December 2026 ix0 outage the link showed up while nothing passed.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2108,7 +2108,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "The link speed the card agreed with the device at the other end. A drop (10G to 1G, or to 0) means the link renegotiated or went down.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2168,7 +2168,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Routing-socket RTM_IFINFO transitions plus kernel syslog lines in categories watchdog/reset/driver_error (events the kernel does not count).",
+      "description": "Events per interval, as bars.\n\n**link transitions:** the link went down or came up.\n\n**running transitions:** the interface was taken down and up, for example with `ifconfig`.\n\n**log:** kernel messages matched as watchdog, reset or driver_error. These are the only record of such events, because the kernel doesn't count them.\n\nCounts start at 0 whenever the exporter restarts.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2228,8 +2228,8 @@
           }
         },
         {
-          "expr": "sum by (category, interface) (increase(openbsd_net_log_events_total{instance=~\"$instance\"}[$__rate_interval]))",
-          "legendFormat": "log {{category}} {{interface}}",
+          "expr": "label_replace(sum by (category, interface) (increase(openbsd_net_log_events_total{instance=~\"$instance\"}[$__rate_interval])), \"interface\", \"no device\", \"interface\", \"\")",
+          "legendFormat": "log {{category}} ({{interface}})",
           "refId": "C",
           "datasource": {
             "type": "prometheus",
@@ -2246,7 +2246,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "On/off settings per interface.\n\n**rxpause / txpause:** whether Ethernet flow control (pause frames, panel 16) was agreed for each direction.\n\n**LRO:** large receive offload, where the card merges incoming TCP segments into bigger packets.\n\n**full-duplex:** whether the link sends and receives at the same time.\n\nThese rarely change; a change usually follows a link renegotiation.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -2345,7 +2345,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Packets per second by size range (64 bytes, 65 to 127, and so on up to the maximum), counted by the card and stacked. Small packets cost much more work per byte than large ones, so a shift toward small sizes can explain high CPU or interrupt load at modest bandwidth.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -2418,7 +2418,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Kernel memory used for network buffers: **current**, **peak** since boot, and **max** (the configured limit). Same figures as `netstat -m`.\n\n**Problem:** current approaching max. Allocations then start failing (panel 19) and packets are dropped.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2478,7 +2478,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Network buffers in use, per pool. **mbufs** are small buffers that hold packet headers; the cluster pools (`mcl2k`, `mcl9k` and so on) hold packet data of each size.\n\nSteady growth that never comes back down can mean buffers are leaking.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2547,7 +2547,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Per second: **denied** = buffer allocations that failed; **delayed** = allocations that had to wait; **drain calls** = times the kernel asked its subsystems to give buffers back under memory pressure; **pool fail** = failed allocations per pool. The red line marks any rate above zero.\n\n**Healthy:** all 0. Failures mean packets are being dropped for lack of memory.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2663,7 +2663,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "pf_state_total comes from pf_exporter; the limit from this exporter (pfctl -sm).",
+      "description": "How full pf's state table is: current states divided by the configured limit (`pfctl -sm`). Each tracked connection uses one state. Yellow at 70%, red at 90%.\n\nWhen the table is full, new connections are refused (state-limit in panel 20b). The state count comes from pf_exporter; the limit comes from this exporter.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2743,7 +2743,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Packets per second that pf dropped or could not track, by reason.\n\n**congestion:** the network stack reported a full queue. **memory:** pf could not allocate memory. **state-insert:** a new state clashed with an existing one. **state-limit:** the state table was full. **src-limit:** a per-source limit in the ruleset was reached.\n\nThe red line marks any rate above zero. **Healthy:** all 0.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2819,7 +2819,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "Per second: states created (**inserts**), states removed (**removals**), and state table lookups (**searches**, roughly one per packet). Inserts and removals roughly match in steady state; a gap means the table is growing or shrinking.",
       "gridPos": {
         "h": 8,
         "w": 8,
@@ -2910,7 +2910,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "One row per collector inside the exporter (queues, interrupts, interfaces, pf, memory, log watcher and so on). Red (FAIL) when that collector's last run failed. Its metrics are missing until it recovers; the other collectors keep working.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -2982,7 +2982,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "",
+      "description": "How long each collector's last run took. The fast collectors run every 5 seconds, so durations approaching that would delay samples. A sudden increase means the kernel calls that collector makes have become slow.",
       "gridPos": {
         "h": 8,
         "w": 12,

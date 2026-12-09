@@ -30,7 +30,7 @@ def place(w, h, x):
     return {"h": h, "w": w, "x": x, "y": y}
 
 
-def ts(title, targets, unit="short", w=12, x=0, h=8, desc="", stack=False, min0=True,
+def ts(title, targets, unit="short", w=12, x=0, h=8, stack=False, min0=True,
        thresholds=None, overrides=None, draw="line"):
     custom = {"lineWidth": 1, "fillOpacity": 10 if not stack else 40, "showPoints": "never",
               "spanNulls": False, "drawStyle": draw,
@@ -41,7 +41,7 @@ def ts(title, targets, unit="short", w=12, x=0, h=8, desc="", stack=False, min0=
     if thresholds:
         custom["thresholdsStyle"] = {"mode": "line"}
         d["thresholds"] = {"mode": "absolute", "steps": thresholds}
-    p = {"type": "timeseries", "title": title, "id": nid(), "datasource": DS, "description": desc,
+    p = {"type": "timeseries", "title": title, "id": nid(), "datasource": DS, "description": DESC[title],
          "gridPos": place(w, h, x), "interval": "5s",
          "fieldConfig": {"defaults": d, "overrides": overrides or []},
          "options": {"legend": {"displayMode": "table", "placement": "right", "calcs": ["lastNotNull", "max"]},
@@ -51,9 +51,9 @@ def ts(title, targets, unit="short", w=12, x=0, h=8, desc="", stack=False, min0=
     return p
 
 
-def state(title, targets, mappings, w=12, x=0, h=8, desc=""):
+def state(title, targets, mappings, w=12, x=0, h=8):
     panels.append({"type": "state-timeline", "title": title, "id": nid(), "datasource": DS,
-                   "description": desc, "gridPos": place(w, h, x), "interval": "5s",
+                   "description": DESC[title], "gridPos": place(w, h, x), "interval": "5s",
                    "fieldConfig": {"defaults": {"mappings": mappings, "color": {"mode": "thresholds"},
                                                 "thresholds": {"mode": "absolute", "steps": [
                                                     {"color": "green", "value": None},
@@ -64,8 +64,8 @@ def state(title, targets, mappings, w=12, x=0, h=8, desc=""):
                    "targets": [dict(t, refId=chr(65 + i), datasource=DS) for i, t in enumerate(targets)]})
 
 
-def stat(title, expr, w=6, x=0, h=4, unit="short", steps=None, desc="", mappings=None, legend=""):
-    panels.append({"type": "stat", "title": title, "id": nid(), "datasource": DS, "description": desc,
+def stat(title, expr, w=6, x=0, h=4, unit="short", steps=None, mappings=None, legend=""):
+    panels.append({"type": "stat", "title": title, "id": nid(), "datasource": DS, "description": DESC[title],
                    "gridPos": place(w, h, x),
                    "fieldConfig": {"defaults": {"unit": unit, "mappings": mappings or [],
                                                 "thresholds": {"mode": "absolute", "steps": steps or [
@@ -84,24 +84,195 @@ QL = "{{interface}} q{{queue}}"
 BOOL = [{"type": "value", "options": {"0": {"text": "no", "color": "green"},
                                       "1": {"text": "YES", "color": "red"}}}]
 
+# Panel descriptions (Markdown, shown in the panel's info tooltip), keyed by title.
+# Every panel must have one: the helpers look them up and fail on a missing title.
+DESC = {
+    "Queues stalled now":
+        "How many TX queues the exporter considers stuck right now. A queue counts as stuck when its waiting "
+        "line (ifq) is full, nothing has left it, the card has sent nothing from that queue, and drops are "
+        "rising, all continuously for 45 seconds.\n\n**Healthy:** 0. **Problem:** anything above 0. A diagnostic "
+        "bundle is written to `/var/db/network_performance_exporter` on the firewall at the start of each stall.",
+    "Stall incidents (range)":
+        "How many separate stalls started in the selected time range, across all queues. An outage on one "
+        "interface usually stalls all of its queues at once, so one ix0 outage counts as 4.",
+    "Uptime":
+        "Time since the firewall last booted. A drop to near zero means it rebooted.",
+    "Kernel":
+        "Build number and date of the running kernel (kern.version). Use it to tell whether a problem comes "
+        "back after an upgrade.",
+    "21a. Stall state by queue":
+        "One row per TX queue (ifq), named interface and queue number, for example `ix0 q2`. Red while the "
+        "exporter considers that queue stalled (same rules as *Queues stalled now*).\n\nOn ix, queue N is also "
+        "the card's TX ring N and interrupt vector `ix0:N`.",
+    "21b. Stall duration / pre-stall condition time":
+        "Two lines per queue.\n\n**conditions holding:** how long a queue has looked stuck, before it has done "
+        "so for the full 45 seconds needed to call it a stall. Short rises that fall back to 0 are normal "
+        "during traffic bursts.\n\n**stalled:** how long a confirmed stall has lasted, counted from the last "
+        "moment the queue made progress.\n\n**Healthy:** both at 0.",
+    "1. TX ifq length (qlen)":
+        "How many packets are waiting in each TX queue's waiting line (ifq) right now. The dashed red line is "
+        "the most the line can hold (maxqlen; 255 on ix).\n\n**Healthy:** near 0, with short spikes during "
+        "bursts. **Problem:** a queue pinned on the red line. The line is full, so new packets are dropped "
+        "(panel 6).",
+    "2. TX queue utilization (qlen / maxqlen)":
+        "Panel 1 as a percentage of each line's capacity. Yellow above 50%, red above 95%.\n\n"
+        "**Problem:** staying red means the queue is full and dropping.",
+    "3. ifq TX enqueues/s":
+        "Packets per second accepted into each TX queue's waiting line (ifq). This counts packets the kernel "
+        "wants to send at the moment they join the line, not when they leave the box. Packets turned away "
+        "because the line was full are not counted here; they appear as drops in panel 6.\n\n"
+        "Source: kstat `<if>:0:txq:<q>`.",
+    "4. Packets sent on the wire per TX queue (NIC QPTC counter)":
+        "Packets per second the network card actually transmitted from each TX queue: what really left the "
+        "box on the cable. It comes from the card's own per-queue counter (QPTC), which ix copies into kstat "
+        "`<if>:0:ix-txq:<q>` once a second, so it moves in 1-second steps.\n\n**Healthy:** follows panel 3. "
+        "**Problem:** 0 while panel 3 or panel 6 shows traffic trying to go out.\n\nOnly drivers that publish "
+        "per-queue hardware counters (ix) appear here.",
+    "5. TX throughput: ifq enqueue vs NIC transmit":
+        "Bits per second per queue at both ends: **ifq** = entering the waiting line, **nic** = leaving the "
+        "card.\n\n**Healthy:** the two lines overlap.\n\n**ifq above nic for a while:** packets are piling up "
+        "between the line and the cable.\n\n**Both at 0 while drops rise (panel 6):** nothing is being taken "
+        "out of the line, so it stays full and every new packet is dropped. This was the 9 December 2026 ix0 "
+        "outage.",
+    "5b. ifq enqueue minus NIC transmit (pps)":
+        "Panel 3 minus panel 4, in packets per second.\n\n**Healthy:** close to 0, with some wobble because the "
+        "card's counter updates once a second. **Positive and staying positive:** packets go into the line "
+        "faster than the card sends them. When a queue wedges, this shows which side stopped first.",
+    "6. TX queue drops/s":
+        "Packets per second thrown away because a TX queue's waiting line was full (qdrops). The red line "
+        "marks any rate above zero.\n\n**Healthy:** 0, or brief blips during bursts. **Problem:** a steady rate "
+        "means a queue is full and not draining.",
+    "7. Cumulative TX queue drops":
+        "Total TX queue drops since boot, or since the interface's queues were recreated. Steps show when "
+        "drops happened; a flat line means none.",
+    "8. Output-active (oactive) by queue":
+        "Whether the driver has paused taking packets from each queue because the card's TX ring has no free "
+        "slots (the oactive flag). It turns off again once the card finishes sending and slots free up.\n\n"
+        "**Healthy:** off, with brief on periods under heavy load. That is normal backpressure.\n\nIn the ix0 "
+        "outages it stays **off** while the queue is full: the driver isn't waiting for ring space, it simply "
+        "isn't taking packets.",
+    "9. oactive transitions/s":
+        "How often per second the oactive flag turned on (ring full, driver paused). Occasional nonzero values "
+        "under load are normal backpressure. 0 during an outage with a full queue means the driver never "
+        "reached a full ring.",
+    "10. MSI-X interrupts/s by queue":
+        "Interrupts per second for each of the network card's interrupt vectors (same data as `vmstat -i`).\n\n"
+        "A queue vector such as `ix0:2` fires for both finished sends and received packets on that queue, so "
+        "interrupts continuing does not prove sending works.\n\nThe **link** vector (no queue number) fires on "
+        "link changes. Spikes there mean the cable link went down or came up.",
+    "13a. Per-core CPU busy":
+        "Per CPU core: **busy** = share of time not idle; **interrupt** = share spent handling hardware "
+        "interrupts, where most packet work shows up.\n\nOne core near 100% can bottleneck a queue even when "
+        "the system overall looks idle.",
+    "13b. System CPU by mode (all cores)":
+        "Average across all cores, stacked by what the CPU was doing: **user** (programs), **system** "
+        "(kernel), **interrupt** (hardware interrupts), **spin** (waiting on kernel locks), **nice**, "
+        "**idle**.\n\nHigh spin means cores are competing for kernel locks.",
+    "Load average":
+        "Unix load average over 1, 5 and 15 minutes: roughly, how many processes were running or waiting to "
+        "run. Packet forwarding happens mostly inside the kernel, so this is a weak signal for network "
+        "problems. It is more useful for spotting something else on the box using CPU.",
+    "11. RX packets/s: NIC receive vs ifiq input":
+        "Packets per second received on each queue, at two points: **nic** = frames the card received on that "
+        "queue (its QPRC counter); **ifiq** = packets the driver then passed into the kernel's input queue.\n\n"
+        "**Healthy:** the lines overlap. **nic above ifiq:** the card received frames that didn't make it into "
+        "the kernel; check the drops in panel 12.\n\nAlso shows whether receiving still works on a queue whose "
+        "sending has stalled.",
+    "12. RX drops and occupancy":
+        "Receive-side drops per second, and the input queue's current length.\n\n**ifiq qdrops:** dropped "
+        "because the kernel's input queue for that ring was already too long (the kernel is falling behind).\n\n"
+        "**ifiq fdrops:** discarded on purpose by a BPF filter (a packet-capture program can ask for this); "
+        "usually 0.\n\n**nic qdrops:** frames the card dropped because that queue's RX ring had no free "
+        "buffers.\n\n**ifiq qlen:** packets waiting in the input queue now.\n\n**Healthy:** all drops 0, qlen "
+        "near 0.",
+    "14a. Interface throughput":
+        "Bits per second per interface: received above the zero line, transmitted below it (drawn negative so "
+        "both fit on one chart). Whole-interface totals kept by the kernel, across all queues.",
+    "14b. Interface packets/s, errors, drops":
+        "Per interface: packets per second in each direction, plus drops and errors per second. These are the "
+        "whole-interface totals that `netstat -i` shows.\n\n**Healthy:** errors and drops at 0.",
+    "15. Ethernet CRC errors/s":
+        "Frames per second that arrived damaged (failed the Ethernet checksum). Usually caused by a bad "
+        "cable, connector or port, or a noisy link. The red line marks any rate above zero.\n\n**Healthy:** 0.",
+    "16. Ethernet XON/XOFF (PAUSE) frames/s":
+        "Ethernet pause frames per second: one end of the link asking the other to stop sending briefly "
+        "(XOFF) or to resume (XON) because its buffers are filling.\n\n**tx** = this firewall asking the other "
+        "side to pause; **rx** = the other side asking the firewall to pause.\n\nOccasional bursts are normal; "
+        "a steady stream means one side can't keep up.",
+    "17a. Link up / running":
+        "Two rows per interface.\n\n**link down:** red while there is no working link on the cable (no "
+        "carrier).\n\n**up but not running:** red when the interface is configured up but the driver hasn't "
+        "marked it running (starting up, or stuck).\n\n**Healthy:** all green. A green link does not prove "
+        "traffic flows: during the 9 December 2026 ix0 outage the link showed up while nothing passed.",
+    "17b. Negotiated speed":
+        "The link speed the card agreed with the device at the other end. A drop (10G to 1G, or to 0) means "
+        "the link renegotiated or went down.",
+    "17c. Link/reset transitions and log events":
+        "Events per interval, as bars.\n\n**link transitions:** the link went down or came up.\n\n**running "
+        "transitions:** the interface was taken down and up, for example with `ifconfig`.\n\n**log:** kernel "
+        "messages matched as watchdog, reset or driver_error. These are the only record of such events, "
+        "because the kernel doesn't count them.\n\nCounts start at 0 whenever the exporter restarts.",
+    "Flow control and offload":
+        "On/off settings per interface.\n\n**rxpause / txpause:** whether Ethernet flow control (pause frames, "
+        "panel 16) was agreed for each direction.\n\n**LRO:** large receive offload, where the card merges "
+        "incoming TCP segments into bigger packets.\n\n**full-duplex:** whether the link sends and receives at "
+        "the same time.\n\nThese rarely change; a change usually follows a link renegotiation.",
+    "Hardware packet size distribution":
+        "Packets per second by size range (64 bytes, 65 to 127, and so on up to the maximum), counted by the "
+        "card and stacked. Small packets cost much more work per byte than large ones, so a shift toward small "
+        "sizes can explain high CPU or interrupt load at modest bandwidth.",
+    "18a. Network memory":
+        "Kernel memory used for network buffers: **current**, **peak** since boot, and **max** (the configured "
+        "limit). Same figures as `netstat -m`.\n\n**Problem:** current approaching max. Allocations then start "
+        "failing (panel 19) and packets are dropped.",
+    "18b. Cluster pools in use":
+        "Network buffers in use, per pool. **mbufs** are small buffers that hold packet headers; the cluster "
+        "pools (`mcl2k`, `mcl9k` and so on) hold packet data of each size.\n\nSteady growth that never comes "
+        "back down can mean buffers are leaking.",
+    "19. Mbuf allocation failures / delays /s":
+        "Per second: **denied** = buffer allocations that failed; **delayed** = allocations that had to wait; "
+        "**drain calls** = times the kernel asked its subsystems to give buffers back under memory pressure; "
+        "**pool fail** = failed allocations per pool. The red line marks any rate above zero.\n\n**Healthy:** "
+        "all 0. Failures mean packets are being dropped for lack of memory.",
+    "20a. PF state table utilization":
+        "How full pf's state table is: current states divided by the configured limit (`pfctl -sm`). Each "
+        "tracked connection uses one state. Yellow at 70%, red at 90%.\n\nWhen the table is full, new "
+        "connections are refused (state-limit in panel 20b). The state count comes from pf_exporter; the limit "
+        "comes from this exporter.",
+    "20b. PF congestion, memory, state failures /s":
+        "Packets per second that pf dropped or could not track, by reason.\n\n**congestion:** the network "
+        "stack reported a full queue. **memory:** pf could not allocate memory. **state-insert:** a new state "
+        "clashed with an existing one. **state-limit:** the state table was full. **src-limit:** a "
+        "per-source limit in the ruleset was reached.\n\nThe red line marks any rate above zero. "
+        "**Healthy:** all 0.",
+    "20c. PF state ops/s":
+        "Per second: states created (**inserts**), states removed (**removals**), and state table lookups "
+        "(**searches**, roughly one per packet). Inserts and removals roughly match in steady state; a gap "
+        "means the table is growing or shrinking.",
+    "Collector status":
+        "One row per collector inside the exporter (queues, interrupts, interfaces, pf, memory, log watcher "
+        "and so on). Red (FAIL) when that collector's last run failed. Its metrics are missing until it "
+        "recovers; the other collectors keep working.",
+    "Collector duration":
+        "How long each collector's last run took. The fast collectors run every 5 seconds, so durations "
+        "approaching that would delay samples. A sudden increase means the kernel calls that collector makes "
+        "have become slow.",
+}
+
 # --- Stall detection -------------------------------------------------------
 row("TX queue stall detection")
 stat("Queues stalled now", f"sum(openbsd_net_txq_stall_active{{{I}}}) or vector(0)", w=4, x=0,
-     steps=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
-     desc="Queues the exporter currently considers persistently stalled: qlen==maxqlen, no ifq dequeue and no NIC transmit (QPTC) progress, qdrops rising, held for the hold time (default 45s).")
+     steps=[{"color": "green", "value": None}, {"color": "red", "value": 1}])
 stat("Stall incidents (range)", f"sum(increase(openbsd_net_txq_stall_incidents_total{{{I}}}[$__range]))", w=4, x=4,
      steps=[{"color": "green", "value": None}, {"color": "orange", "value": 1}])
 stat("Uptime", f"openbsd_net_system_uptime_seconds{{{I}}}", w=4, x=8, unit="s")
 stat("Kernel", f"openbsd_net_system_kernel_info{{{I}}}", w=12, x=12, legend="#{{build}} {{build_date}}",
-     desc="kern.version of the running kernel; use this to compare recurrence across snapshots.",
      mappings=[{"type": "value", "options": {"1": {"text": " "}}}])
 y += 4
-state("21a. Stall state by queue", [t(f"openbsd_net_txq_stall_active{{{IQ}}}", QL)], BOOL, w=12, x=0,
-      desc="Red while a queue is detected as stalled.")
+state("21a. Stall state by queue", [t(f"openbsd_net_txq_stall_active{{{IQ}}}", QL)], BOOL, w=12, x=0)
 ts("21b. Stall duration / pre-stall condition time", [
     t(f"openbsd_net_txq_stall_duration_seconds{{{IQ}}}", "stalled " + QL),
-    t(f"openbsd_net_txq_stall_candidate_seconds{{{IQ}}}", "conditions holding " + QL)], unit="s", x=12,
-   desc="Candidate time rises while stall conditions hold but before the hold threshold; duration counts from the last sample that showed progress.")
+    t(f"openbsd_net_txq_stall_candidate_seconds{{{IQ}}}", "conditions holding " + QL)], unit="s", x=12)
 y += 8
 
 # --- TX queues -----------------------------------------------------------------
@@ -109,7 +280,7 @@ row("Transmit: ifq enqueue vs NIC transmit")
 ts("1. TX ifq length (qlen)", [
     t(f"openbsd_net_ifq_tx_qlen{{{IQ}}}", QL),
     t(f"max by (interface) (openbsd_net_ifq_tx_maxqlen{{{IF}}})", "{{interface}} maxqlen")],
-   unit="none", x=0, desc="kstat <if>:0:txq:<q> qlen. The dashed red line is maxqlen (queue capacity); a queue pinned on it is full.",
+   unit="none", x=0,
    overrides=[{"matcher": {"id": "byRegexp", "options": ".*maxqlen$"},
                "properties": [
                    {"id": "color", "value": {"mode": "fixed", "fixedColor": "red"}},
@@ -123,26 +294,22 @@ ts("2. TX queue utilization (qlen / maxqlen)", [
    thresholds=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.5}, {"color": "red", "value": 0.95}])
 y += 8
 ts("3. ifq TX enqueues/s", [t(f"rate(openbsd_net_ifq_tx_packets_total{{{IQ}}}[{R}])", QL)],
-   unit="pps", x=0, desc="kstat <if>:0:txq:<q> packets: mbufs accepted by ifq_enqueue(), counted at enqueue, before the start routine dequeues them onto the TX ring. Rejected enqueues count as qdrops.")
-ts("4. NIC TX packets/s (hardware counter)", [t(f"rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
-   unit="pps", x=12, desc="kstat <if>:0:ix-txq:<q>: the MAC's per-queue transmit counter QPTC, read by ix every 1s. Frames the hardware sent on the wire from this queue. It does not show txeof/descriptor reclaim or ring head/tail.")
+   unit="pps", x=0)
+ts("4. Packets sent on the wire per TX queue (NIC QPTC counter)", [t(f"rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
+   unit="pps", x=12)
 y += 8
 ts("5. TX throughput: ifq enqueue vs NIC transmit", [
     t(f"rate(openbsd_net_ifq_tx_bytes_total{{{IQ}}}[{R}]) * 8", "ifq " + QL),
-    t(f"rate(openbsd_net_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "nic " + QL)], unit="bps", x=0,
-   desc="ifq = bytes/s accepted by ifq_enqueue(). nic = bytes/s the MAC transmitted from that hardware queue (QBTC). Healthy: the two track each other. ifq > nic sustained: packets are accumulating in the ifq or on the TX ring, or the start routine is discarding them. Both flat with qdrops rising: the start routine is not dequeuing, so the ifq stays at maxqlen and every new enqueue is rejected.")
+    t(f"rate(openbsd_net_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "nic " + QL)], unit="bps", x=0)
 ts("5b. ifq enqueue minus NIC transmit (pps)", [
     t(f"rate(openbsd_net_ifq_tx_packets_total{{{IQ}}}[{R}]) - on(interface,queue) rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
-   unit="pps", x=12, min0=False,
-   desc="Normally near zero. Positive: packets entering the ifq faster than the MAC sends them (accumulating in the ifq or on the TX ring, or discarded by the start routine). Shows which side stops first when a queue wedges.")
+   unit="pps", x=12, min0=False)
 y += 8
 ts("6. TX queue drops/s", [t(f"rate(openbsd_net_ifq_tx_qdrops_total{{{IQ}}}[{R}])", QL)], unit="pps", x=0,
    thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 0.001}])
-ts("7. Cumulative TX queue drops", [t(f"openbsd_net_ifq_tx_qdrops_total{{{IQ}}}", QL)], unit="none", x=12,
-   desc="Raw kernel counter since boot (or since the queue was created).")
+ts("7. Cumulative TX queue drops", [t(f"openbsd_net_ifq_tx_qdrops_total{{{IQ}}}", QL)], unit="none", x=12)
 y += 8
-state("8. Output-active (oactive) by queue", [t(f"openbsd_net_ifq_tx_oactive{{{IQ}}}", QL)], BOOL, w=12, x=0,
-      desc="ifq_set_oactive(): the start routine ran out of free TX descriptors and stopped dequeuing; txeof clears it with ifq_clr_oactive(). In the ix0 wedges oactive stays 0 while qlen = maxqlen: the ifq is full, but the start routine is not blocked on the ring.")
+state("8. Output-active (oactive) by queue", [t(f"openbsd_net_ifq_tx_oactive{{{IQ}}}", QL)], BOOL, w=12, x=0)
 ts("9. oactive transitions/s", [t(f"rate(openbsd_net_ifq_tx_oactives_total{{{IQ}}}[{R}])", QL)], unit="ops", x=12)
 y += 8
 
@@ -151,7 +318,7 @@ row("Interrupts and CPU")
 ts("10. MSI-X interrupts/s by queue", [
     t(f'rate(openbsd_net_intr_total{{{IF},queue=~"$queue"}}[{R}])', "{{source}} (irq{{irq}})"),
     t(f'rate(openbsd_net_intr_total{{{IF},queue=""}}[{R}])', "{{source}} link (irq{{irq}})")],
-   unit="ops", x=0, desc="kern.intrcnt. A queue vector serves both RX and TX completion, so continued interrupts do not prove TX completion is running.")
+   unit="ops", x=0)
 ts("13a. Per-core CPU busy", [
     t(f'1 - rate(openbsd_net_cpu_seconds_total{{{I},mode="idle"}}[{R}])', "cpu{{cpu}} busy"),
     t(f'rate(openbsd_net_cpu_seconds_total{{{I},mode="interrupt"}}[{R}])', "cpu{{cpu}} interrupt")],
@@ -167,8 +334,7 @@ y += 8
 row("Receive queues")
 ts("11. RX packets/s: NIC receive vs ifiq input", [
     t(f"rate(openbsd_net_ifq_rx_packets_total{{{IQ}}}[{R}])", "ifiq " + QL),
-    t(f"rate(openbsd_net_nic_rxq_packets_total{{{IQ}}}[{R}])", "nic " + QL)], unit="pps", x=0,
-   desc="nic = the MAC's per-queue receive counter QPRC (kstat ix-rxq). ifiq = packets rxeof passed to ifiq_input() (kstat rxq). nic > ifiq: frames received but not passed up (for example, the RX ring ran out of mbufs; see NIC qdrops). Also shows whether RX keeps flowing on a queue whose TX side has stalled.")
+    t(f"rate(openbsd_net_nic_rxq_packets_total{{{IQ}}}[{R}])", "nic " + QL)], unit="pps", x=0)
 ts("12. RX drops and occupancy", [
     t(f"rate(openbsd_net_ifq_rx_qdrops_total{{{IQ}}}[{R}])", "ifiq qdrops/s " + QL),
     t(f"rate(openbsd_net_ifq_rx_fdrops_total{{{IQ}}}[{R}])", "ifiq fdrops/s " + QL),
@@ -203,9 +369,8 @@ ts("17b. Negotiated speed", [t(f"openbsd_net_iface_speed_bits_per_second{{{IF}}}
 ts("17c. Link/reset transitions and log events", [
     t(f"increase(openbsd_net_iface_link_transitions_total{{{IF}}}[{R}])", "{{interface}} link transitions"),
     t(f"increase(openbsd_net_iface_running_transitions_total{{{IF}}}[{R}])", "{{interface}} running transitions"),
-    t(f"sum by (category, interface) (increase(openbsd_net_log_events_total{{{I}}}[{R}]))", "log {{category}} {{interface}}")],
-   unit="none", w=8, x=16, draw="bars",
-   desc="Routing-socket RTM_IFINFO transitions plus kernel syslog lines in categories watchdog/reset/driver_error (events the kernel does not count).")
+    t(f'label_replace(sum by (category, interface) (increase(openbsd_net_log_events_total{{{I}}}[{R}])), "interface", "no device", "interface", "")', "log {{category}} ({{interface}})")],
+   unit="none", w=8, x=16, draw="bars")
 y += 8
 state("Flow control and offload", [
     t(f"openbsd_net_iface_flowcontrol_rx_pause{{{IF}}}", "{{interface}} rxpause"),
@@ -239,8 +404,7 @@ row("PF")
 ts("20a. PF state table utilization", [
     t(f'pf_state_total{{{I}}} / on(instance) openbsd_net_pf_limit{{{I},limit="states"}}', "states / limit")],
    unit="percentunit", w=8, x=0,
-   thresholds=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.7}, {"color": "red", "value": 0.9}],
-   desc="pf_state_total comes from pf_exporter; the limit from this exporter (pfctl -sm).")
+   thresholds=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.7}, {"color": "red", "value": 0.9}])
 ts("20b. PF congestion, memory, state failures /s", [
     t(f'rate(openbsd_net_pf_reason_total{{{I},reason=~"congestion|memory|state-insert|state-limit|src-limit"}}[{R}])', "{{reason}}")],
    unit="pps", w=8, x=8, thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 0.001}])
