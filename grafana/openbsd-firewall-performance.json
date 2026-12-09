@@ -29,15 +29,39 @@
         "step": "5s"
       },
       {
-        "name": "Link / reset / log event",
+        "name": "Link change",
         "datasource": {
           "type": "prometheus",
           "uid": "PBFA97CFB590B2093"
         },
         "enable": true,
         "iconColor": "orange",
-        "expr": "(sum by (interface) (changes(openbsd_net_iface_link_transitions_total{instance=~\"$instance\"}[1m]) + changes(openbsd_net_iface_running_transitions_total{instance=~\"$instance\"}[1m])) > 0) or (sum by (category) (increase(openbsd_net_log_events_total{instance=~\"$instance\"}[1m])) > 0)",
-        "titleFormat": "{{interface}}{{category}}",
+        "expr": "sum by (interface) (changes(openbsd_net_iface_link_transitions_total{instance=~\"$instance\"}[1m])) > 0",
+        "titleFormat": "{{interface}} link state change",
+        "step": "5s"
+      },
+      {
+        "name": "Interface down/up",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "PBFA97CFB590B2093"
+        },
+        "enable": true,
+        "iconColor": "yellow",
+        "expr": "sum by (interface) (changes(openbsd_net_iface_running_transitions_total{instance=~\"$instance\"}[1m])) > 0",
+        "titleFormat": "{{interface}} interface down/up",
+        "step": "5s"
+      },
+      {
+        "name": "Kernel log event",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "PBFA97CFB590B2093"
+        },
+        "enable": true,
+        "iconColor": "dark-orange",
+        "expr": "label_replace(sum by (category, interface) (increase(openbsd_net_log_events_total{instance=~\"$instance\"}[1m])) > 0, \"interface\", \"no device\", \"interface\", \"\")",
+        "titleFormat": "kernel log: {{category}} ({{interface}})",
         "step": "5s"
       },
       {
@@ -160,7 +184,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Queues the exporter currently considers persistently stalled: qlen==maxqlen, no software or driver TX progress, qdrops rising, held for the hold time (default 45s).",
+      "description": "Queues the exporter currently considers persistently stalled: qlen==maxqlen, no ifq dequeue and no NIC transmit (QPTC) progress, qdrops rising, held for the hold time (default 45s).",
       "gridPos": {
         "h": 4,
         "w": 4,
@@ -524,7 +548,7 @@
     },
     {
       "type": "row",
-      "title": "Transmit queues (ifq software vs driver ring)",
+      "title": "Transmit: ifq enqueue vs NIC transmit",
       "id": 8,
       "collapsed": false,
       "gridPos": {
@@ -537,7 +561,7 @@
     },
     {
       "type": "timeseries",
-      "title": "1. Software TX queue occupancy (qlen)",
+      "title": "1. TX ifq length (qlen)",
       "id": 9,
       "datasource": {
         "type": "prometheus",
@@ -728,13 +752,13 @@
     },
     {
       "type": "timeseries",
-      "title": "3. Software TX packets/s (ifq)",
+      "title": "3. ifq TX enqueues/s",
       "id": 11,
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Packets accepted INTO the software queue (ifq_enqueue success; counted at enqueue time, before the driver sees them). Rejected packets count as qdrops instead.",
+      "description": "kstat <if>:0:txq:<q> packets: mbufs accepted by ifq_enqueue(), counted at enqueue, before the start routine dequeues them onto the TX ring. Rejected enqueues count as qdrops.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -788,13 +812,13 @@
     },
     {
       "type": "timeseries",
-      "title": "4. Driver TX packets/s (ring)",
+      "title": "4. NIC TX packets/s (hardware counter)",
       "id": 12,
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Packets the NIC reports transmitted from this queue: ix reads the per-queue hardware register QPTC (accumulated by a 1s driver timeout). This is the 'actually left the box' counter.",
+      "description": "kstat <if>:0:ix-txq:<q>: the MAC's per-queue transmit counter QPTC, read by ix every 1s. Frames the hardware sent on the wire from this queue. It does not show txeof/descriptor reclaim or ring head/tail.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -848,13 +872,13 @@
     },
     {
       "type": "timeseries",
-      "title": "5. TX throughput: software vs driver",
+      "title": "5. TX throughput: ifq enqueue vs NIC transmit",
       "id": 13,
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "sw = bytes/s accepted into the ifq software queue (enqueue side). drv = bytes/s the NIC hardware reports transmitted from that queue (QBTC register). Healthy: the two track each other. sw > drv sustained: packets are piling up or being lost between queue and wire. Both flat with drops rising: the queue is wedged (nothing is dequeued, so nothing new is accepted).",
+      "description": "ifq = bytes/s accepted by ifq_enqueue(). nic = bytes/s the MAC transmitted from that hardware queue (QBTC). Healthy: the two track each other. ifq > nic sustained: packets are accumulating in the ifq or on the TX ring, or the start routine is discarding them. Both flat with qdrops rising: the start routine is not dequeuing, so the ifq stays at maxqlen and every new enqueue is rejected.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -897,7 +921,7 @@
       "targets": [
         {
           "expr": "rate(openbsd_net_ifq_tx_bytes_total{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}[$__rate_interval]) * 8",
-          "legendFormat": "sw {{interface}} q{{queue}}",
+          "legendFormat": "ifq {{interface}} q{{queue}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -906,7 +930,7 @@
         },
         {
           "expr": "rate(openbsd_net_nic_txq_bytes_total{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}[$__rate_interval]) * 8",
-          "legendFormat": "drv {{interface}} q{{queue}}",
+          "legendFormat": "nic {{interface}} q{{queue}}",
           "refId": "B",
           "datasource": {
             "type": "prometheus",
@@ -917,13 +941,13 @@
     },
     {
       "type": "timeseries",
-      "title": "5b. Software minus driver TX packets/s",
+      "title": "5b. ifq enqueue minus NIC transmit (pps)",
       "id": 14,
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Normally near zero. Shows which layer stops first when a queue wedges.",
+      "description": "Normally near zero. Positive: packets entering the ifq faster than the MAC sends them (accumulating in the ifq or on the TX ring, or discarded by the start routine). Shows which side stops first when a queue wedges.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1118,7 +1142,7 @@
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "ifq oactive: the driver marked the ring full. The failure under investigation has oactive=false while qlen=maxqlen.",
+      "description": "ifq_set_oactive(): the start routine ran out of free TX descriptors and stopped dequeuing; txeof clears it with ifq_clr_oactive(). In the ix0 wedges oactive stays 0 while qlen = maxqlen: the ifq is full, but the start routine is not blocked on the ring.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1528,13 +1552,13 @@
     },
     {
       "type": "timeseries",
-      "title": "11. RX packets/s: software vs driver",
+      "title": "11. RX packets/s: NIC receive vs ifiq input",
       "id": 25,
       "datasource": {
         "type": "prometheus",
         "uid": "PBFA97CFB590B2093"
       },
-      "description": "Shows whether RX keeps flowing on a queue whose TX side has stalled.",
+      "description": "nic = the MAC's per-queue receive counter QPRC (kstat ix-rxq). ifiq = packets rxeof passed to ifiq_input() (kstat rxq). nic > ifiq: frames received but not passed up (for example, the RX ring ran out of mbufs; see NIC qdrops). Also shows whether RX keeps flowing on a queue whose TX side has stalled.",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -1577,7 +1601,7 @@
       "targets": [
         {
           "expr": "rate(openbsd_net_ifq_rx_packets_total{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}[$__rate_interval])",
-          "legendFormat": "sw {{interface}} q{{queue}}",
+          "legendFormat": "ifiq {{interface}} q{{queue}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -1586,7 +1610,7 @@
         },
         {
           "expr": "rate(openbsd_net_nic_rxq_packets_total{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}[$__rate_interval])",
-          "legendFormat": "drv {{interface}} q{{queue}}",
+          "legendFormat": "nic {{interface}} q{{queue}}",
           "refId": "B",
           "datasource": {
             "type": "prometheus",
@@ -1646,7 +1670,7 @@
       "targets": [
         {
           "expr": "rate(openbsd_net_ifq_rx_qdrops_total{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}[$__rate_interval])",
-          "legendFormat": "sw qdrops/s {{interface}} q{{queue}}",
+          "legendFormat": "ifiq qdrops/s {{interface}} q{{queue}}",
           "refId": "A",
           "datasource": {
             "type": "prometheus",
@@ -1655,7 +1679,7 @@
         },
         {
           "expr": "rate(openbsd_net_ifq_rx_fdrops_total{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}[$__rate_interval])",
-          "legendFormat": "sw fdrops/s {{interface}} q{{queue}}",
+          "legendFormat": "ifiq fdrops/s {{interface}} q{{queue}}",
           "refId": "B",
           "datasource": {
             "type": "prometheus",
@@ -1664,7 +1688,7 @@
         },
         {
           "expr": "rate(openbsd_net_nic_rxq_qdrops_total{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}[$__rate_interval])",
-          "legendFormat": "drv qdrops/s {{interface}} q{{queue}}",
+          "legendFormat": "nic qdrops/s (QPRDC) {{interface}} q{{queue}}",
           "refId": "C",
           "datasource": {
             "type": "prometheus",
@@ -1673,7 +1697,7 @@
         },
         {
           "expr": "openbsd_net_ifq_rx_qlen{instance=~\"$instance\",interface=~\"$interface\",queue=~\"$queue\"}",
-          "legendFormat": "qlen {{interface}} q{{queue}}",
+          "legendFormat": "ifiq qlen {{interface}} q{{queue}}",
           "refId": "D",
           "datasource": {
             "type": "prometheus",

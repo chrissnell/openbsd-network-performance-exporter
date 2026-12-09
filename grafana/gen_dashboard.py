@@ -88,7 +88,7 @@ BOOL = [{"type": "value", "options": {"0": {"text": "no", "color": "green"},
 row("TX queue stall detection")
 stat("Queues stalled now", f"sum(openbsd_net_txq_stall_active{{{I}}}) or vector(0)", w=4, x=0,
      steps=[{"color": "green", "value": None}, {"color": "red", "value": 1}],
-     desc="Queues the exporter currently considers persistently stalled: qlen==maxqlen, no software or driver TX progress, qdrops rising, held for the hold time (default 45s).")
+     desc="Queues the exporter currently considers persistently stalled: qlen==maxqlen, no ifq dequeue and no NIC transmit (QPTC) progress, qdrops rising, held for the hold time (default 45s).")
 stat("Stall incidents (range)", f"sum(increase(openbsd_net_txq_stall_incidents_total{{{I}}}[$__range]))", w=4, x=4,
      steps=[{"color": "green", "value": None}, {"color": "orange", "value": 1}])
 stat("Uptime", f"openbsd_net_system_uptime_seconds{{{I}}}", w=4, x=8, unit="s")
@@ -105,8 +105,8 @@ ts("21b. Stall duration / pre-stall condition time", [
 y += 8
 
 # --- TX queues -----------------------------------------------------------------
-row("Transmit queues (ifq software vs driver ring)")
-ts("1. Software TX queue occupancy (qlen)", [
+row("Transmit: ifq enqueue vs NIC transmit")
+ts("1. TX ifq length (qlen)", [
     t(f"openbsd_net_ifq_tx_qlen{{{IQ}}}", QL),
     t(f"max by (interface) (openbsd_net_ifq_tx_maxqlen{{{IF}}})", "{{interface}} maxqlen")],
    unit="none", x=0, desc="kstat <if>:0:txq:<q> qlen. The dashed red line is maxqlen (queue capacity); a queue pinned on it is full.",
@@ -122,19 +122,19 @@ ts("2. TX queue utilization (qlen / maxqlen)", [
    unit="percentunit", x=12,
    thresholds=[{"color": "green", "value": None}, {"color": "yellow", "value": 0.5}, {"color": "red", "value": 0.95}])
 y += 8
-ts("3. Software TX packets/s (ifq)", [t(f"rate(openbsd_net_ifq_tx_packets_total{{{IQ}}}[{R}])", QL)],
-   unit="pps", x=0, desc="Packets accepted INTO the software queue (ifq_enqueue success; counted at enqueue time, before the driver sees them). Rejected packets count as qdrops instead.")
-ts("4. Driver TX packets/s (ring)", [t(f"rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
-   unit="pps", x=12, desc="Packets the NIC reports transmitted from this queue: ix reads the per-queue hardware register QPTC (accumulated by a 1s driver timeout). This is the 'actually left the box' counter.")
+ts("3. ifq TX enqueues/s", [t(f"rate(openbsd_net_ifq_tx_packets_total{{{IQ}}}[{R}])", QL)],
+   unit="pps", x=0, desc="kstat <if>:0:txq:<q> packets: mbufs accepted by ifq_enqueue(), counted at enqueue, before the start routine dequeues them onto the TX ring. Rejected enqueues count as qdrops.")
+ts("4. NIC TX packets/s (hardware counter)", [t(f"rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
+   unit="pps", x=12, desc="kstat <if>:0:ix-txq:<q>: the MAC's per-queue transmit counter QPTC, read by ix every 1s. Frames the hardware sent on the wire from this queue. It does not show txeof/descriptor reclaim or ring head/tail.")
 y += 8
-ts("5. TX throughput: software vs driver", [
-    t(f"rate(openbsd_net_ifq_tx_bytes_total{{{IQ}}}[{R}]) * 8", "sw " + QL),
-    t(f"rate(openbsd_net_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "drv " + QL)], unit="bps", x=0,
-   desc="sw = bytes/s accepted into the ifq software queue (enqueue side). drv = bytes/s the NIC hardware reports transmitted from that queue (QBTC register). Healthy: the two track each other. sw > drv sustained: packets are piling up or being lost between queue and wire. Both flat with drops rising: the queue is wedged (nothing is dequeued, so nothing new is accepted).")
-ts("5b. Software minus driver TX packets/s", [
+ts("5. TX throughput: ifq enqueue vs NIC transmit", [
+    t(f"rate(openbsd_net_ifq_tx_bytes_total{{{IQ}}}[{R}]) * 8", "ifq " + QL),
+    t(f"rate(openbsd_net_nic_txq_bytes_total{{{IQ}}}[{R}]) * 8", "nic " + QL)], unit="bps", x=0,
+   desc="ifq = bytes/s accepted by ifq_enqueue(). nic = bytes/s the MAC transmitted from that hardware queue (QBTC). Healthy: the two track each other. ifq > nic sustained: packets are accumulating in the ifq or on the TX ring, or the start routine is discarding them. Both flat with qdrops rising: the start routine is not dequeuing, so the ifq stays at maxqlen and every new enqueue is rejected.")
+ts("5b. ifq enqueue minus NIC transmit (pps)", [
     t(f"rate(openbsd_net_ifq_tx_packets_total{{{IQ}}}[{R}]) - on(interface,queue) rate(openbsd_net_nic_txq_packets_total{{{IQ}}}[{R}])", QL)],
    unit="pps", x=12, min0=False,
-   desc="Normally near zero. Shows which layer stops first when a queue wedges.")
+   desc="Normally near zero. Positive: packets entering the ifq faster than the MAC sends them (accumulating in the ifq or on the TX ring, or discarded by the start routine). Shows which side stops first when a queue wedges.")
 y += 8
 ts("6. TX queue drops/s", [t(f"rate(openbsd_net_ifq_tx_qdrops_total{{{IQ}}}[{R}])", QL)], unit="pps", x=0,
    thresholds=[{"color": "green", "value": None}, {"color": "red", "value": 0.001}])
@@ -142,7 +142,7 @@ ts("7. Cumulative TX queue drops", [t(f"openbsd_net_ifq_tx_qdrops_total{{{IQ}}}"
    desc="Raw kernel counter since boot (or since the queue was created).")
 y += 8
 state("8. Output-active (oactive) by queue", [t(f"openbsd_net_ifq_tx_oactive{{{IQ}}}", QL)], BOOL, w=12, x=0,
-      desc="ifq oactive: the driver marked the ring full. The failure under investigation has oactive=false while qlen=maxqlen.")
+      desc="ifq_set_oactive(): the start routine ran out of free TX descriptors and stopped dequeuing; txeof clears it with ifq_clr_oactive(). In the ix0 wedges oactive stays 0 while qlen = maxqlen: the ifq is full, but the start routine is not blocked on the ring.")
 ts("9. oactive transitions/s", [t(f"rate(openbsd_net_ifq_tx_oactives_total{{{IQ}}}[{R}])", QL)], unit="ops", x=12)
 y += 8
 
@@ -165,15 +165,15 @@ y += 8
 
 # --- RX queues -------------------------------------------------------------------
 row("Receive queues")
-ts("11. RX packets/s: software vs driver", [
-    t(f"rate(openbsd_net_ifq_rx_packets_total{{{IQ}}}[{R}])", "sw " + QL),
-    t(f"rate(openbsd_net_nic_rxq_packets_total{{{IQ}}}[{R}])", "drv " + QL)], unit="pps", x=0,
-   desc="Shows whether RX keeps flowing on a queue whose TX side has stalled.")
+ts("11. RX packets/s: NIC receive vs ifiq input", [
+    t(f"rate(openbsd_net_ifq_rx_packets_total{{{IQ}}}[{R}])", "ifiq " + QL),
+    t(f"rate(openbsd_net_nic_rxq_packets_total{{{IQ}}}[{R}])", "nic " + QL)], unit="pps", x=0,
+   desc="nic = the MAC's per-queue receive counter QPRC (kstat ix-rxq). ifiq = packets rxeof passed to ifiq_input() (kstat rxq). nic > ifiq: frames received but not passed up (for example, the RX ring ran out of mbufs; see NIC qdrops). Also shows whether RX keeps flowing on a queue whose TX side has stalled.")
 ts("12. RX drops and occupancy", [
-    t(f"rate(openbsd_net_ifq_rx_qdrops_total{{{IQ}}}[{R}])", "sw qdrops/s " + QL),
-    t(f"rate(openbsd_net_ifq_rx_fdrops_total{{{IQ}}}[{R}])", "sw fdrops/s " + QL),
-    t(f"rate(openbsd_net_nic_rxq_qdrops_total{{{IQ}}}[{R}])", "drv qdrops/s " + QL),
-    t(f"openbsd_net_ifq_rx_qlen{{{IQ}}}", "qlen " + QL)], unit="short", x=12)
+    t(f"rate(openbsd_net_ifq_rx_qdrops_total{{{IQ}}}[{R}])", "ifiq qdrops/s " + QL),
+    t(f"rate(openbsd_net_ifq_rx_fdrops_total{{{IQ}}}[{R}])", "ifiq fdrops/s " + QL),
+    t(f"rate(openbsd_net_nic_rxq_qdrops_total{{{IQ}}}[{R}])", "nic qdrops/s (QPRDC) " + QL),
+    t(f"openbsd_net_ifq_rx_qlen{{{IQ}}}", "ifiq qlen " + QL)], unit="short", x=12)
 y += 8
 
 # --- Interface & Ethernet ------------------------------------------------------------
@@ -279,9 +279,17 @@ dash = {
         {"name": "TX stall onset", "datasource": DS, "enable": True, "iconColor": "red",
          "expr": f"changes(openbsd_net_txq_stall_incidents_total{{{I}}}[1m]) > 0",
          "titleFormat": "TX stall {{interface}} q{{queue}}", "step": "5s"},
-        {"name": "Link / reset / log event", "datasource": DS, "enable": True, "iconColor": "orange",
-         "expr": f"(sum by (interface) (changes(openbsd_net_iface_link_transitions_total{{{I}}}[1m]) + changes(openbsd_net_iface_running_transitions_total{{{I}}}[1m])) > 0) or (sum by (category) (increase(openbsd_net_log_events_total{{{I}}}[1m])) > 0)",
-         "titleFormat": "{{interface}}{{category}}", "step": "5s"},
+        # Grafana renders a missing {{label}} as the label's name, so every label a
+        # titleFormat references must be present on every series the query returns.
+        {"name": "Link change", "datasource": DS, "enable": True, "iconColor": "orange",
+         "expr": f"sum by (interface) (changes(openbsd_net_iface_link_transitions_total{{{I}}}[1m])) > 0",
+         "titleFormat": "{{interface}} link state change", "step": "5s"},
+        {"name": "Interface down/up", "datasource": DS, "enable": True, "iconColor": "yellow",
+         "expr": f"sum by (interface) (changes(openbsd_net_iface_running_transitions_total{{{I}}}[1m])) > 0",
+         "titleFormat": "{{interface}} interface down/up", "step": "5s"},
+        {"name": "Kernel log event", "datasource": DS, "enable": True, "iconColor": "dark-orange",
+         "expr": f'label_replace(sum by (category, interface) (increase(openbsd_net_log_events_total{{{I}}}[1m])) > 0, "interface", "no device", "interface", "")',
+         "titleFormat": "kernel log: {{category}} ({{interface}})", "step": "5s"},
         {"name": "Reboot", "datasource": DS, "enable": True, "iconColor": "purple",
          "expr": f"changes(openbsd_net_system_boot_time_seconds{{{I}}}[1m]) > 0", "titleFormat": "boot", "step": "15s"},
     ]},

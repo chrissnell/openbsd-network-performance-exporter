@@ -44,7 +44,7 @@ works without privilege.
 ## Metrics
 
 Labels: `interface` is the ifnet name (`ix0`). `queue` is the kstat unit, which
-is the ring/queue index. Software queue, driver queue, and interrupt metrics
+is the ring/queue index. ifq/ifiq, NIC per-queue, and interrupt metrics
 use the same `interface`/`queue` values, so you can join them in PromQL. All
 counters are raw cumulative kernel values. Prometheus `rate()`/`increase()`
 handle resets from reboots, interface re-initialization, and 32-bit
@@ -190,7 +190,7 @@ A queue is flagged as stalled when all of the following hold continuously for
 `--stall-hold` seconds (default 45):
 
 - `qlen >= maxqlen` (and `maxqlen > 0`)
-- the driver TX packet counter does not advance (skipped if the driver has no `<drv>-txq` kstat)
+- the NIC's per-queue TX counter (ix: QPTC) does not advance (skipped if the driver has no `<drv>-txq` kstat)
 - the ifq TX packet counter does not advance
 
 In addition, `qdrops` must increase over that window. `oactive` is recorded
@@ -298,7 +298,7 @@ doas -u _network_performance_exporter /usr/local/sbin/network_performance_export
 # Queue occupancy as a fraction of capacity
 openbsd_net_ifq_tx_qlen / openbsd_net_ifq_tx_maxqlen
 
-# Which layer stopped first: software vs driver TX progress per queue
+# Which side stopped first: ifq enqueue vs NIC transmit, per queue
 rate(openbsd_net_ifq_tx_packets_total[1m])
   - on(interface, queue) rate(openbsd_net_nic_txq_packets_total[1m])
 
