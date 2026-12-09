@@ -74,6 +74,10 @@ on every interface; `<drv>-txq`/`-rxq`/`-stats` for drivers that have them).
 `none`. Both labels are needed because ix-stats reuses keys with different
 units (for example, `tx good` exists in packets and in bytes).
 
+em(4) labels two counters `rx align errs`. The second is the symbol-error
+slot, which is exported as `stat="rx_symbol_errs"`. The driver never reads
+that register, so it stays 0.
+
 ### Interrupts
 
 | Metric | Type | Labels | Source |

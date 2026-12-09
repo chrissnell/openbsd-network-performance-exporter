@@ -127,3 +127,22 @@ fn rx_queues_export_every_key() {
     }
     assert!(out.contains(r#"openbsd_net_ifq_rx_qlen{interface="ix1",queue="3"} 0"#));
 }
+
+#[test]
+fn hw_stats_em_second_align_errs_is_symbol_errs() {
+    // em(4) labels both ALGNERRC and SYMERRS "rx align errs".
+    use KvValue::Counter;
+    let recs = vec![record(
+        10,
+        "em0",
+        "em-stats",
+        0,
+        vec![
+            kv("rx align errs", Counter(3), 1),
+            kv("rx align errs", Counter(7), 1),
+        ],
+    )];
+    let out = render(&netq::to_metrics(&recs));
+    assert!(out.contains(r#"stat="rx_align_errs",unit="packets"} 3"#));
+    assert!(out.contains(r#"stat="rx_symbol_errs",unit="packets"} 7"#));
+}

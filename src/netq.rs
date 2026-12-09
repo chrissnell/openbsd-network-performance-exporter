@@ -68,6 +68,7 @@ pub fn to_metrics(records: &[Record]) -> Vec<Metric> {
         let iface = r.provider.as_str();
         let drv = driver_of(iface);
         let queue = r.unit.to_string();
+        let mut em_align_seen = false;
         for kv in &r.kvs {
             let v = match kv.value.as_f64() {
                 Some(v) => v,
@@ -105,7 +106,15 @@ pub fn to_metrics(records: &[Record]) -> Vec<Metric> {
                 Class::DrvStats => {
                     // Keys repeat with different units ("tx good" packets vs bytes),
                     // so the unit is part of the identity.
-                    let stat = sanitize(&kv.key);
+                    let mut stat = sanitize(&kv.key);
+                    // if_em.c labels the SYMERRS slot "rx align errs" too (since the
+                    // 2020 kstat import); the second one is symbol errors.
+                    if drv == "em" && stat == "rx_align_errs" {
+                        if em_align_seen {
+                            stat = "rx_symbol_errs".into();
+                        }
+                        em_align_seen = true;
+                    }
                     let unit = match kv.unit_name() {
                         "" => "none",
                         u => u,
